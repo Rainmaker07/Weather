@@ -1,0 +1,86 @@
+import XCTest
+@testable import Weathervane
+
+final class WeatherTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_797_944_400)
+
+    private func hour(_ i: Int, rain: Double = 0, chance: Int = 0, code: Int = 3) -> Forecast.Hour {
+        .init(start: t0.addingTimeInterval(Double(i) * 3600), temperature: 5, code: code, isDay: true,
+              precipitation: rain, probability: chance)
+    }
+
+    private func summary(_ hours: [Forecast.Hour], now: Date? = nil) -> String {
+        RainSummary.text(hours: hours, now: now ?? t0) { "h\(Int($0.timeIntervalSince(self.t0) / 3600))" }
+    }
+
+    func testRainSummary() {
+        XCTAssertEqual(summary((0..<14).map { hour($0) }), "No rain expected in the next 12 hours.")
+        XCTAssertEqual(summary((0..<14).map { hour($0, chance: 40) }),
+                       "Mostly dry, with up to a 40% chance of rain in the next 12 hours.")
+        XCTAssertEqual(summary((0..<14).map { (2...3).contains($0) ? hour($0, rain: 1, chance: 80, code: 61) : hour($0) }),
+                       "Rain likely from h2 to about h4.")
+        XCTAssertEqual(summary((0..<14).map { $0 < 3 ? hour($0, rain: 1, chance: 80, code: 73) : hour($0) }),
+                       "Snow likely until about h3.")
+        XCTAssertEqual(summary((0..<14).map { hour($0, rain: 1, chance: 80, code: 61) }), "Rain likely for the next 12 hours.")
+        XCTAssertEqual(summary([]), "No hourly forecast available.")
+    }
+
+    func testSummaryIgnoresHoursThatAreOver() {
+        let hours = (0..<14).map { $0 == 0 ? hour(0, rain: 1, chance: 90, code: 61) : hour($0) }
+        XCTAssertEqual(summary(hours, now: t0.addingTimeInterval(3700)), "No rain expected in the next 12 hours.")
+    }
+
+    func testForecastDecodingShiftsRainToTheHourItFallsIn() throws {
+        let json = """
+        {"timezone":"Europe/Berlin","utc_offset_seconds":3600,
+         "current":{"time":1797944400,"temperature_2m":8.6,"apparent_temperature":5.1,"relative_humidity_2m":82,"weather_code":3,"is_day":1,"wind_speed_10m":32,"wind_direction_10m":270,"wind_gusts_10m":51.1},
+         "hourly":{"time":[1797944400,1797948000,1797951600],"temperature_2m":[8.6,8,null],"weather_code":[3,61,3],"is_day":[1,1,0],"precipitation":[0,0,1.2],"precipitation_probability":[5,10,90]},
+         "daily":{"time":[1797894000],"weather_code":[61],"temperature_2m_min":[4],"temperature_2m_max":[9],"precipitation_probability_max":[null],"precipitation_sum":[1.2],"sunrise":[1797924960],"sunset":[1797951780],"uv_index_max":[0.5]}}
+        """
+        let forecast = try OpenMeteo.decodeForecast(Data(json.utf8), now: t0)
+        XCTAssertEqual(forecast.hours.map(\.precipitation), [0, 1.2])
+        XCTAssertEqual(forecast.hours.map(\.probability), [10, 90])
+        XCTAssertEqual(forecast.current.windDirection, 270)
+        XCTAssertNil(forecast.days[0].probability)
+        XCTAssertEqual(forecast.upcomingDays(from: t0).count, 1)
+        XCTAssertTrue(forecast.upcomingDays(from: t0.addingTimeInterval(86400)).isEmpty)
+        let saved = try JSONDecoder().decode(Forecast.self, from: JSONEncoder().encode(forecast))
+        XCTAssertEqual(saved, forecast)
+    }
+
+    func testWarnings() throws {
+        func alert(_ id: String, _ severity: String, status: String = "actual", type: String = "prepare") -> String {
+            """
+            {"id":1,"alert_id":"\(id)","status":"\(status)","effective":"2026-12-22T09:00:00+00:00","onset":"2026-12-22T11:00:00+00:00","expires":null,"response_type":"\(type)","severity":"\(severity)","event_en":"wind gusts","event_de":"WINDBÖEN","headline_en":"Official WARNING","description_en":"Gusts.","description_de":"Böen.","instruction_en":null}
+            """
+        }
+        let json = "{\"alerts\":[\(alert("a", "minor")),\(alert("b", "severe")),\(alert("c", "extreme", status: "test")),\(alert("d", "minor", type: "allclear"))],\"location\":null}"
+        let list = try BrightSky.decodeWarnings(Data(json.utf8))
+        XCTAssertEqual(list.map(\.id), ["b", "a"])
+        XCTAssertEqual(list.map(\.level), [3, 1])
+        XCTAssertEqual(list[0].title, "Wind gusts")
+        XCTAssertTrue(list[0].isActive(at: .now))
+    }
+
+    func testCompass() {
+        XCTAssertEqual([0, 44, 270, 350, 360].map { Conditions.compass($0) }, ["N", "NE", "W", "N", "N"])
+    }
+
+    /// Talks to the real services, so a changed format is noticed. Only in the test job.
+    func testLiveServices() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["LIVE"] == "1", "LIVE is not set")
+        let berlin = try await OpenMeteo.search("Berlin").first
+        let place = try XCTUnwrap(berlin)
+        XCTAssertEqual(place.latitude, 52.5, accuracy: 0.2)
+        let forecast = try await OpenMeteo.forecast(for: place)
+        XCTAssertEqual(forecast.days.count, 10)
+        XCTAssertGreaterThan(forecast.upcomingHours().count, 20)
+        XCTAssertEqual(forecast.timeZoneID, "Europe/Berlin")
+        let air = try await OpenMeteo.airQuality(for: place)
+        XCTAssertNotNil(air)
+        guard case .loaded = try await BrightSky.warnings(for: place) else { return XCTFail("No answer for Berlin") }
+        let london = Place(name: "London", detail: "", latitude: 51.5, longitude: -0.12)
+        let abroad = try await BrightSky.warnings(for: london)
+        XCTAssertEqual(abroad, .outsideGermany)
+    }
+}

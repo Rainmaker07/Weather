@@ -1,0 +1,184 @@
+import Foundation
+
+enum APIError: Error { case badStatus(Int), badData }
+
+enum HTTP {
+    static let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 20
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config)
+    }()
+
+    static func get(_ base: String, _ query: [String: String]) async throws -> Data {
+        var parts = URLComponents(string: base)!
+        parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        let (data, response) = try await session.data(from: parts.url!)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw APIError.badStatus(status) }
+        return data
+    }
+}
+
+// MARK: - Open-Meteo: forecast, air quality, place search
+
+enum OpenMeteo {
+    static func forecast(for place: Place) async throws -> Forecast {
+        let data = try await HTTP.get("https://api.open-meteo.com/v1/forecast", [
+            "latitude": String(place.queryLatitude), "longitude": String(place.queryLongitude),
+            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
+            "hourly": "temperature_2m,weather_code,is_day,precipitation,precipitation_probability",
+            "daily": "weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max",
+            "timezone": "auto", "timeformat": "unixtime", "forecast_days": "10",
+        ])
+        return try decodeForecast(data, now: .now)
+    }
+
+    /// European Air Quality Index right now.
+    static func airQuality(for place: Place) async throws -> Int? {
+        struct Response: Decodable {
+            struct Current: Decodable { var european_aqi: Double? }
+            var current: Current
+        }
+        let data = try await HTTP.get("https://air-quality-api.open-meteo.com/v1/air-quality", [
+            "latitude": String(place.queryLatitude), "longitude": String(place.queryLongitude),
+            "current": "european_aqi",
+        ])
+        return try JSONDecoder().decode(Response.self, from: data).current.european_aqi.map { Int($0.rounded()) }
+    }
+
+    static func search(_ text: String) async throws -> [Place] {
+        struct Response: Decodable {
+            struct Result: Decodable {
+                var name: String
+                var latitude: Double
+                var longitude: Double
+                var admin1: String?
+                var country: String?
+            }
+            var results: [Result]?
+        }
+        let data = try await HTTP.get("https://geocoding-api.open-meteo.com/v1/search", [
+            "name": text, "count": "10", "language": "en",
+        ])
+        return (try JSONDecoder().decode(Response.self, from: data).results ?? []).map {
+            Place(name: $0.name, detail: [$0.admin1, $0.country].compactMap { $0 }.joined(separator: ", "),
+                  latitude: $0.latitude, longitude: $0.longitude)
+        }
+    }
+
+    static func decodeForecast(_ data: Data, now: Date) throws -> Forecast {
+        let raw = try JSONDecoder().decode(RawForecast.self, from: data)
+        let h = raw.hourly, d = raw.daily, c = raw.current
+        guard h.temperature_2m.count == h.time.count, h.weather_code.count == h.time.count,
+              h.is_day.count == h.time.count, h.precipitation.count == h.time.count,
+              h.precipitation_probability.count == h.time.count,
+              d.weather_code.count == d.time.count, d.temperature_2m_min.count == d.time.count,
+              d.temperature_2m_max.count == d.time.count else { throw APIError.badData }
+
+        // Open-Meteo's precipitation at 15:00 covers 14:00 to 15:00, so the hour
+        // that starts at index i takes its rain from index i + 1.
+        let hours = h.time.indices.dropLast().compactMap { i -> Forecast.Hour? in
+            guard let temperature = h.temperature_2m[i], let code = h.weather_code[i] else { return nil }
+            return .init(start: Date(timeIntervalSince1970: h.time[i]), temperature: temperature, code: code,
+                         isDay: h.is_day[i] != 0, precipitation: h.precipitation[i + 1] ?? 0,
+                         probability: h.precipitation_probability[i + 1] ?? 0)
+        }
+        let days = d.time.indices.compactMap { i -> Forecast.Day? in
+            guard let code = d.weather_code[i], let low = d.temperature_2m_min[i],
+                  let high = d.temperature_2m_max[i] else { return nil }
+            func date(_ list: [Double?]) -> Date? {
+                guard list.indices.contains(i), let value = list[i], value > 0 else { return nil }
+                return Date(timeIntervalSince1970: value)
+            }
+            return .init(date: Date(timeIntervalSince1970: d.time[i]), code: code, low: low, high: high,
+                         probability: d.precipitation_probability_max.at(i), precipitation: d.precipitation_sum.at(i),
+                         sunrise: date(d.sunrise), sunset: date(d.sunset), uvIndex: d.uv_index_max.at(i))
+        }
+        guard !hours.isEmpty, !days.isEmpty else { throw APIError.badData }
+        return Forecast(
+            fetchedAt: now, timeZoneID: raw.timezone,
+            current: .init(temperature: c.temperature_2m, feelsLike: c.apparent_temperature,
+                           humidity: c.relative_humidity_2m, code: c.weather_code, isDay: c.is_day != 0,
+                           windSpeed: c.wind_speed_10m, windDirection: c.wind_direction_10m,
+                           windGusts: c.wind_gusts_10m),
+            hours: hours, days: days, airQualityIndex: nil)
+    }
+
+    // Names match the JSON.
+    private struct RawForecast: Decodable {
+        struct Current: Decodable {
+            var temperature_2m, apparent_temperature, relative_humidity_2m: Double
+            var weather_code, is_day: Int
+            var wind_speed_10m, wind_direction_10m, wind_gusts_10m: Double
+        }
+        struct Hourly: Decodable {
+            var time: [Double]
+            var temperature_2m: [Double?]
+            var weather_code, is_day: [Int?]
+            var precipitation: [Double?]
+            var precipitation_probability: [Int?]
+        }
+        struct Daily: Decodable {
+            var time: [Double]
+            var weather_code: [Int?]
+            var temperature_2m_min, temperature_2m_max: [Double?]
+            var precipitation_probability_max: [Int?]
+            var precipitation_sum, sunrise, sunset, uv_index_max: [Double?]
+        }
+        var timezone: String
+        var current: Current
+        var hourly: Hourly
+        var daily: Daily
+    }
+}
+
+private extension Array {
+    func at<T>(_ i: Int) -> T? where Element == T? { indices.contains(i) ? self[i] : nil }
+}
+
+// MARK: - Bright Sky: official DWD warnings
+
+enum BrightSky {
+    static func warnings(for place: Place) async throws -> WarningsState {
+        do {
+            let data = try await HTTP.get("https://api.brightsky.dev/alerts", [
+                "lat": String(place.queryLatitude), "lon": String(place.queryLongitude),
+            ])
+            return .loaded(try decodeWarnings(data))
+        } catch APIError.badStatus(404) {
+            return .outsideGermany
+        }
+    }
+
+    static func decodeWarnings(_ data: Data) throws -> [WeatherWarning] {
+        struct Response: Decodable {
+            struct Alert: Decodable {
+                var alert_id, status, onset: String
+                var expires, severity, event_en, event_de, headline_en, description_en, description_de: String?
+                var instruction_en, response_type: String?
+            }
+            var alerts: [Alert]
+        }
+        return try JSONDecoder().decode(Response.self, from: data).alerts
+            .filter { $0.status == "actual" && $0.response_type != "allclear" }
+            .map { alert in
+                guard let onset = parse(alert.onset) else { throw APIError.badData }
+                let title = alert.event_en ?? alert.headline_en ?? alert.event_de ?? "Weather warning"
+                return WeatherWarning(
+                    id: alert.alert_id, title: title.prefix(1).uppercased() + title.dropFirst(),
+                    text: alert.description_en ?? alert.description_de ?? "",
+                    instruction: alert.instruction_en,
+                    level: ["minor": 1, "moderate": 2, "severe": 3, "extreme": 4][alert.severity ?? ""],
+                    onset: onset, expires: alert.expires.flatMap(parse))
+            }
+            .sorted { ($1.level ?? 0, $0.onset) < ($0.level ?? 0, $1.onset) }
+    }
+
+    private static func parse(_ text: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        if let date = formatter.date(from: text) { return date }
+        formatter.formatOptions.insert(.withFractionalSeconds)
+        return formatter.date(from: text)
+    }
+}

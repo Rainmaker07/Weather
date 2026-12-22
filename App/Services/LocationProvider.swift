@@ -1,0 +1,69 @@
+import CoreLocation
+
+enum LocationError: LocalizedError {
+    case denied, busy
+    var errorDescription: String? {
+        switch self {
+        case .denied: "Location is turned off for this app. Turn it on in Settings, or search for a place."
+        case .busy: "Still finding your location."
+        }
+    }
+}
+
+@MainActor
+final class LocationProvider: NSObject, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    private var waiting: CheckedContinuation<CLLocation, Error>?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyKilometer
+    }
+
+    func currentPlace() async throws -> Place {
+        let location = try await locate()
+        let mark = try? await CLGeocoder().reverseGeocodeLocation(location).first
+        return Place(name: mark?.locality ?? mark?.name ?? "Current location", detail: mark?.administrativeArea ?? "",
+                     latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
+                     isCurrentLocation: true)
+    }
+
+    private func locate() async throws -> CLLocation {
+        guard waiting == nil else { throw LocationError.busy }
+        return try await withCheckedThrowingContinuation { continuation in
+            waiting = continuation
+            proceed()
+        }
+    }
+
+    private func proceed() {
+        guard waiting != nil else { return }
+        switch manager.authorizationStatus {
+        case .notDetermined: manager.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse, .authorizedAlways: manager.requestLocation()
+        default: finish(.failure(LocationError.denied))
+        }
+    }
+
+    private func finish(_ result: Result<CLLocation, Error>) {
+        waiting?.resume(with: result)
+        waiting = nil
+    }
+
+    // Core Location calls these on the main thread, where the manager was created.
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        MainActor.assumeIsolated {
+            if self.manager.authorizationStatus != .notDetermined { proceed() }
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let last = locations.last else { return }
+        MainActor.assumeIsolated { finish(.success(last)) }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        MainActor.assumeIsolated { finish(.failure(error)) }
+    }
+}

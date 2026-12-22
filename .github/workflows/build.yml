@@ -1,0 +1,97 @@
+name: Build
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+  schedule:
+    # TestFlight builds expire after 90 days, so make a fresh one every month.
+    - cron: "17 4 1 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the Xcode project
+        run: |
+          xcodebuild -version
+          command -v xcodegen || brew install --quiet xcodegen
+          xcodegen generate
+      - name: Test
+        env:
+          TEST_RUNNER_LIVE: "1"
+        run: |
+          SIM=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          echo "SIM=$SIM" >> "$GITHUB_ENV"
+          set -o pipefail
+          xcodebuild test -project Weathervane.xcodeproj -scheme Weathervane \
+            -destination "id=$SIM" -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | tee build.log | grep -E "error:|warning: .*App/|Test Case|Executed|\*\* TEST" || { tail -60 build.log; exit 1; }
+      - name: Screenshots
+        run: scripts/screenshots.sh "$SIM" build/dd/Build/Products/Debug-iphonesimulator/Weathervane.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: build/screenshots
+
+  testflight:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - name: Check that the Apple secrets are set
+        run: |
+          for name in ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || { echo "::error::The $name secret is missing. See docs/testflight.md."; exit 1; }
+          done
+      - uses: actions/checkout@v4
+      - name: Create the Xcode project
+        run: |
+          command -v xcodegen || brew install --quiet xcodegen
+          xcodegen generate
+      - name: Archive
+        # Left unsigned: signing here would need a registered device. The export step signs.
+        run: |
+          xcodebuild archive -quiet -project Weathervane.xcodeproj -scheme Weathervane \
+            -destination "generic/platform=iOS" -archivePath build/Weathervane.xcarchive \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}.${{ github.run_attempt }}" CODE_SIGNING_ALLOWED=NO
+      - name: Sign and upload
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [ -n "$ASC_KEY_P8" ] || { echo "::error::The ASC_KEY_P8 secret is missing. See docs/testflight.md."; exit 1; }
+          KEYS="$HOME/.appstoreconnect/private_keys"
+          KEY="$KEYS/AuthKey_$ASC_KEY_ID.p8"
+          trap 'rm -f "$KEY"' EXIT
+          mkdir -p "$KEYS"
+          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$KEY")
+          cat > build/export.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>testFlightInternalTestingOnly</key><true/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/Weathervane.xcarchive -exportPath build/ipa \
+            -exportOptionsPlist build/export.plist -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          xcrun altool --upload-app -t ios -f build/ipa/*.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
