@@ -97,4 +97,6 @@ jobs:
           xcodebuild -exportArchive -archivePath build/Weathervane.xcarchive -exportPath build/ipa \
             -exportOptionsPlist build/export.plist -allowProvisioningUpdates \
             -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-          xcrun altool --upload-app -t ios -f build/ipa/*.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          xcrun altool --upload-app -t ios -f build/ipa/*.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee build/upload.log
+          # altool can exit successfully after Apple rejects the build, so read what it said.
+          grep -Eq "UPLOAD SUCCEEDED|No errors uploading" build/upload.log || { echo "::error::The upload to App Store Connect failed. See the log above."; exit 1; }

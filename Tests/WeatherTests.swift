@@ -62,6 +62,11 @@ final class WeatherTests: XCTestCase {
         XCTAssertTrue(list[0].isActive(at: .now))
     }
 
+    // An iPad build would need all four orientations, or App Store Connect rejects the upload.
+    func testAppIsBuiltForIPhoneOnly() {
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "UIDeviceFamily") as? [Int], [1])
+    }
+
     func testCompass() {
         XCTAssertEqual([0, 44, 270, 350, 360].map { Conditions.compass($0) }, ["N", "NE", "W", "N", "N"])
     }
