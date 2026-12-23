@@ -80,7 +80,7 @@ final class WeatherTests: XCTestCase {
         choices.temperature = .brightSky
         choices.wind = .ecmwf
 
-        let mixed = base.applying(choices, [.brightSky: station])
+        let mixed = base.applying(choices, [.brightSky: station], now: t0)
         XCTAssertEqual(mixed.current.temperature, 4)
         XCTAssertEqual(mixed.current.feelsLike, -2)
         XCTAssertEqual(mixed.hours[0].temperature, 6)
@@ -96,6 +96,37 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual([0, 44, 270, 350, 360].map { Conditions.compass($0) }, ["N", "NE", "W", "N", "N"])
     }
 
+    @MainActor
+    func testOldSettingsStillLoad() throws {
+        let choices = try JSONDecoder().decode(SourceChoices.self, from: Data(#"{"temperature":"gfs","wind":"ecmwf"}"#.utf8))
+        XCTAssertEqual(choices.temperature, .gfs)
+        XCTAssertEqual(choices.pressure, .automatic)
+        let cards = try JSONDecoder().decode([CardSettings].self, from: Data(#"[{"kind":"wind","compact":true}]"#.utf8))
+        XCTAssertEqual(cards.map(\.kind), [.wind])
+        XCTAssertTrue(cards[0].compact)
+        XCTAssertTrue(cards[0].showGusts)
+    }
+
+    func testReadings() {
+        XCTAssertEqual(Readings.dewPoint(temperature: 20, humidity: 50), 9.3, accuracy: 0.1)
+        XCTAssertEqual(Readings.feeling(actual: 9, feelsLike: 5), "It feels colder than the actual temperature.")
+        XCTAssertEqual(Readings.pressureChange(0.5), "Steady")
+        XCTAssertEqual(Readings.pressureChange(-2), "Falling")
+    }
+
+    func testDayPartsAndRainTotals() {
+        // t0 is a full hour; in this time zone it is 14:00 on 22 December.
+        let forecast = Forecast(fetchedAt: t0, timeZoneID: "Europe/Berlin",
+                                current: .init(temperature: 1, feelsLike: 1, humidity: 80, code: 3, isDay: true,
+                                               windSpeed: 10, windDirection: 180, windGusts: 20),
+                                hours: (-1..<30).map { hour($0, rain: 0.5) }, days: [], airQualityIndex: nil)
+        let parts = forecast.dayParts(from: t0)
+        XCTAssertEqual(parts.map(\.name), ["Afternoon", "Evening", "Overnight"])
+        XCTAssertEqual(parts.map(\.hours.count), [4, 6, 6])
+        XCTAssertEqual(forecast.rainLastHour(from: t0), 0.5)
+        XCTAssertEqual(forecast.rainNextDay(from: t0), 12, accuracy: 0.001)
+    }
+
     /// Talks to the real services, so a changed format is noticed. Only in the test job.
     func testLiveServices() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["LIVE"] == "1", "LIVE is not set")
@@ -103,7 +134,13 @@ final class WeatherTests: XCTestCase {
         let place = try XCTUnwrap(berlin)
         XCTAssertEqual(place.latitude, 52.5, accuracy: 0.2)
         let forecast = try await OpenMeteo.forecast(for: place)
-        XCTAssertEqual(forecast.days.count, 10)
+        XCTAssertEqual(forecast.upcomingDays().count, 10)
+        let live = try XCTUnwrap(forecast.hour())
+        XCTAssertNotNil(live.feelsLike)
+        XCTAssertNotNil(live.pressure)
+        XCTAssertNotNil(live.visibility)
+        XCTAssertNotNil(forecast.current.uv)
+        XCTAssertNotNil(forecast.rainLastHour())
         XCTAssertGreaterThan(forecast.upcomingHours().count, 20)
         XCTAssertEqual(forecast.timeZoneID, "Europe/Berlin")
         for source in WeatherSource.allCases where source != .automatic && source != .apple {  // WeatherKit needs a signed app.
@@ -115,7 +152,7 @@ final class WeatherTests: XCTestCase {
             }
             XCTAssertNotNil(data.current.temperature, source.name)
             XCTAssertNotNil(forecast.upcomingHours().first.flatMap { data.hours[$0.start]?.temperature }, source.name)
-            XCTAssertNotNil(data.days[forecast.days[1].date]?.high, source.name)
+            XCTAssertNotNil(data.days[forecast.upcomingDays()[1].date]?.high, source.name)
         }
         let air = try await OpenMeteo.airQuality(for: place)
         XCTAssertNotNil(air)

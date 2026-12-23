@@ -5,8 +5,8 @@ extension OpenMeteo {
     static func data(model: String, for place: Place) async throws -> SourceData {
         let data = try await HTTP.get("https://api.open-meteo.com/v1/forecast", [
             "latitude": String(place.queryLatitude), "longitude": String(place.queryLongitude), "models": model,
-            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
-            "hourly": "temperature_2m,weather_code,precipitation,precipitation_probability",
+            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,visibility",
+            "hourly": "temperature_2m,weather_code,precipitation,precipitation_probability,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,visibility",
             "daily": "weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max,precipitation_sum",
             "timezone": "auto", "timeformat": "unixtime", "forecast_days": "10",
         ])
@@ -20,11 +20,14 @@ extension OpenMeteo {
                 var temperature_2m, apparent_temperature, relative_humidity_2m: Double?
                 var weather_code: Int?
                 var wind_speed_10m, wind_direction_10m, wind_gusts_10m: Double?
+                var pressure_msl, cloud_cover, visibility: Double?
             }
             struct Hourly: Decodable {
                 var time: [Double]
                 var temperature_2m, precipitation: [Double?]?
                 var weather_code, precipitation_probability: [Int?]?
+                var apparent_temperature, relative_humidity_2m, wind_speed_10m, wind_direction_10m: [Double?]?
+                var wind_gusts_10m, pressure_msl, cloud_cover, visibility: [Double?]?
             }
             struct Daily: Decodable {
                 var time: [Double]
@@ -45,13 +48,23 @@ extension OpenMeteo {
         let c = raw.current
         result.current = .init(temperature: c.temperature_2m, feelsLike: c.apparent_temperature,
                                humidity: c.relative_humidity_2m, code: c.weather_code, windSpeed: c.wind_speed_10m,
-                               windDirection: c.wind_direction_10m, windGusts: c.wind_gusts_10m)
+                               windDirection: c.wind_direction_10m, windGusts: c.wind_gusts_10m,
+                               pressure: c.pressure_msl, cloudCover: c.cloud_cover, visibility: c.visibility)
         let h = raw.hourly
         for i in h.time.indices {
             // As in the main forecast, precipitation at index i + 1 falls in the hour starting at i.
             result.hours[Date(timeIntervalSince1970: h.time[i])] = .init(
                 temperature: at(h.temperature_2m, i), code: at(h.weather_code, i),
                 precipitation: at(h.precipitation, i + 1), probability: at(h.precipitation_probability, i + 1))
+            let time = Date(timeIntervalSince1970: h.time[i])
+            result.hours[time]?.feelsLike = at(h.apparent_temperature, i)
+            result.hours[time]?.humidity = at(h.relative_humidity_2m, i)
+            result.hours[time]?.windSpeed = at(h.wind_speed_10m, i)
+            result.hours[time]?.windDirection = at(h.wind_direction_10m, i)
+            result.hours[time]?.windGusts = at(h.wind_gusts_10m, i)
+            result.hours[time]?.pressure = at(h.pressure_msl, i)
+            result.hours[time]?.cloudCover = at(h.cloud_cover, i)
+            result.hours[time]?.visibility = at(h.visibility, i)
         }
         let d = raw.daily
         for i in d.time.indices {
@@ -66,7 +79,7 @@ extension OpenMeteo {
 extension BrightSky {
     private struct Record: Decodable {
         var timestamp: String
-        var temperature, relative_humidity, cloud_cover: Double?
+        var temperature, relative_humidity, cloud_cover, pressure_msl, visibility: Double?
         var wind_speed, wind_direction, wind_gust_speed: Double?
         var wind_speed_10, wind_direction_10, wind_gust_speed_10: Double?
         var precipitation, precipitation_60: Double?
@@ -108,7 +121,8 @@ extension BrightSky {
         result.current = .init(temperature: now.temperature, humidity: now.relative_humidity,
                                code: code(now.icon, rain: now.precipitation_60, cloud: now.cloud_cover),
                                windSpeed: now.wind_speed_10, windDirection: now.wind_direction_10,
-                               windGusts: now.wind_gust_speed_10)
+                               windGusts: now.wind_gust_speed_10, pressure: now.pressure_msl,
+                               cloudCover: now.cloud_cover, visibility: now.visibility)
         for (time, record) in byTime {
             // Precipitation at a timestamp covers the hour before it.
             let next = byTime[time.addingTimeInterval(3600)]
@@ -117,6 +131,13 @@ extension BrightSky {
                 code: code(record.icon, rain: next?.precipitation, cloud: record.cloud_cover),
                 precipitation: next?.precipitation,
                 probability: next?.precipitation_probability.map { Int($0.rounded()) })
+            result.hours[time]?.humidity = record.relative_humidity
+            result.hours[time]?.windSpeed = record.wind_speed
+            result.hours[time]?.windDirection = record.wind_direction
+            result.hours[time]?.windGusts = record.wind_gust_speed
+            result.hours[time]?.pressure = record.pressure_msl
+            result.hours[time]?.cloudCover = record.cloud_cover
+            result.hours[time]?.visibility = record.visibility
         }
 
         // Bright Sky has no daily values, so they are built from the hours.

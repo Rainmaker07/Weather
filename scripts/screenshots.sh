@@ -4,8 +4,16 @@ set -euo pipefail
 mkdir -p build/screenshots
 xcrun simctl bootstatus "$1" -b
 xcrun simctl install "$1" "$2"
-for tab in today days warnings settings; do
-  xcrun simctl launch --terminate-running-process "$1" com.rainmaker07.weathervane --sample --tab "$tab"
+shot() {  # name, then launch arguments
+  name=$2
+  xcrun simctl launch --terminate-running-process "$1" com.rainmaker07.weathervane --sample "${@:3}"
   sleep 6
-  xcrun simctl io "$1" screenshot "build/screenshots/$tab.png"
+  xcrun simctl io "$1" screenshot "build/screenshots/$name.png"
+}
+for tab in today days warnings settings; do shot "$1" "$tab" --tab "$tab"; done
+for style in details chart icons compact; do
+  shot "$1" "$style-1" --cards "$style:temperature,precipitation,wind"
+  shot "$1" "$style-2" --cards "$style:uv,humidity,pressure"
 done
+shot "$1" details-3 --cards details:cloudCover,visibility,dataGrid
+shot "$1" chart-3 --cards chart:cloudCover,visibility,hourly

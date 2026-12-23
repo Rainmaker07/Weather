@@ -15,11 +15,9 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    picker("Temperature and feels like", $store.choices.temperature)
-                    picker("Conditions", $store.choices.conditions)
-                    picker("Rain and snow", $store.choices.rain)
-                    picker("Wind", $store.choices.wind)
-                    picker("Humidity", $store.choices.humidity)
+                    ForEach(SourceChoices.groups, id: \.title) { group in
+                        picker(group.title, $store.choices[dynamicMember: group.path])
+                    }
                 } header: {
                     Text("Mix and match")
                 } footer: {

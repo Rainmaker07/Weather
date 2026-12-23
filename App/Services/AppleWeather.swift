@@ -22,12 +22,22 @@ enum AppleWeather {
             temperature: celsius(current.temperature), feelsLike: celsius(current.apparentTemperature),
             humidity: current.humidity * 100, code: code(current.condition), windSpeed: kmh(current.wind.speed),
             windDirection: current.wind.direction.converted(to: .degrees).value,
-            windGusts: current.wind.gust.map(kmh))
+            windGusts: current.wind.gust.map(kmh),
+            pressure: current.pressure.converted(to: .hectopascals).value, cloudCover: current.cloudCover * 100,
+            visibility: current.visibility.converted(to: .meters).value)
         for hour in hourly {
             result.hours[hour.date] = .init(
                 temperature: celsius(hour.temperature), code: code(hour.condition),
                 precipitation: hour.precipitationAmount.converted(to: .millimeters).value,
                 probability: percent(hour.precipitationChance))
+            result.hours[hour.date]?.feelsLike = celsius(hour.apparentTemperature)
+            result.hours[hour.date]?.humidity = hour.humidity * 100
+            result.hours[hour.date]?.windSpeed = kmh(hour.wind.speed)
+            result.hours[hour.date]?.windDirection = hour.wind.direction.converted(to: .degrees).value
+            result.hours[hour.date]?.windGusts = hour.wind.gust.map(kmh)
+            result.hours[hour.date]?.pressure = hour.pressure.converted(to: .hectopascals).value
+            result.hours[hour.date]?.cloudCover = hour.cloudCover * 100
+            result.hours[hour.date]?.visibility = hour.visibility.converted(to: .meters).value
         }
         for day in daily {
             let date = calendar.startOfDay(for: day.date)

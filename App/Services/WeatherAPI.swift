@@ -26,10 +26,11 @@ enum OpenMeteo {
     static func forecast(for place: Place) async throws -> Forecast {
         let data = try await HTTP.get("https://api.open-meteo.com/v1/forecast", [
             "latitude": String(place.queryLatitude), "longitude": String(place.queryLongitude),
-            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
-            "hourly": "temperature_2m,weather_code,is_day,precipitation,precipitation_probability",
+            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,pressure_msl,cloud_cover,visibility",
+            "hourly": "temperature_2m,weather_code,is_day,precipitation,precipitation_probability,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,pressure_msl,cloud_cover,visibility",
             "daily": "weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max",
             "timezone": "auto", "timeformat": "unixtime", "forecast_days": "10",
+            "past_days": "1",  // For "last hour" and the pressure change just after midnight.
         ])
         return try decodeForecast(data, now: .now)
     }
@@ -82,7 +83,11 @@ enum OpenMeteo {
             guard let temperature = h.temperature_2m[i], let code = h.weather_code[i] else { return nil }
             return .init(start: Date(timeIntervalSince1970: h.time[i]), temperature: temperature, code: code,
                          isDay: h.is_day[i] != 0, precipitation: h.precipitation[i + 1] ?? 0,
-                         probability: h.precipitation_probability[i + 1] ?? 0)
+                         probability: h.precipitation_probability[i + 1] ?? 0,
+                         feelsLike: h.apparent_temperature?.at(i), humidity: h.relative_humidity_2m?.at(i),
+                         windSpeed: h.wind_speed_10m?.at(i), windDirection: h.wind_direction_10m?.at(i),
+                         windGusts: h.wind_gusts_10m?.at(i), uv: h.uv_index?.at(i), pressure: h.pressure_msl?.at(i),
+                         cloudCover: h.cloud_cover?.at(i), visibility: h.visibility?.at(i))
         }
         let days = d.time.indices.compactMap { i -> Forecast.Day? in
             guard let code = d.weather_code[i], let low = d.temperature_2m_min[i],
@@ -101,7 +106,8 @@ enum OpenMeteo {
             current: .init(temperature: c.temperature_2m, feelsLike: c.apparent_temperature,
                            humidity: c.relative_humidity_2m, code: c.weather_code, isDay: c.is_day != 0,
                            windSpeed: c.wind_speed_10m, windDirection: c.wind_direction_10m,
-                           windGusts: c.wind_gusts_10m),
+                           windGusts: c.wind_gusts_10m, uv: c.uv_index, pressure: c.pressure_msl,
+                           cloudCover: c.cloud_cover, visibility: c.visibility),
             hours: hours, days: days, airQualityIndex: nil)
     }
 
@@ -111,6 +117,7 @@ enum OpenMeteo {
             var temperature_2m, apparent_temperature, relative_humidity_2m: Double
             var weather_code, is_day: Int
             var wind_speed_10m, wind_direction_10m, wind_gusts_10m: Double
+            var uv_index, pressure_msl, cloud_cover, visibility: Double?
         }
         struct Hourly: Decodable {
             var time: [Double]
@@ -118,6 +125,8 @@ enum OpenMeteo {
             var weather_code, is_day: [Int?]
             var precipitation: [Double?]
             var precipitation_probability: [Int?]
+            var apparent_temperature, relative_humidity_2m, wind_speed_10m, wind_direction_10m, wind_gusts_10m: [Double?]?
+            var uv_index, pressure_msl, cloud_cover, visibility: [Double?]?
         }
         struct Daily: Decodable {
             var time: [Double]

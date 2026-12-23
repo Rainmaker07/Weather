@@ -24,6 +24,14 @@ struct Forecast: Codable, Equatable {
         /// Degrees the wind is blowing from.
         var windDirection: Double
         var windGusts: Double
+        // Optional: not every source has them, and older saved forecasts lack them.
+        var uv: Double?
+        /// Sea level pressure in hPa.
+        var pressure: Double?
+        /// Percent.
+        var cloudCover: Double?
+        /// Metres.
+        var visibility: Double?
     }
 
     /// The hour that starts at `start`.
@@ -34,6 +42,15 @@ struct Forecast: Codable, Equatable {
         var isDay: Bool
         var precipitation: Double
         var probability: Int
+        var feelsLike: Double?
+        var humidity: Double?
+        var windSpeed: Double?
+        var windDirection: Double?
+        var windGusts: Double?
+        var uv: Double?
+        var pressure: Double?
+        var cloudCover: Double?
+        var visibility: Double?
         var id: Date { start }
     }
 

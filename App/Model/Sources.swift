@@ -37,8 +37,17 @@ struct SourceChoices: Codable, Equatable {
     var rain = WeatherSource.automatic
     var wind = WeatherSource.automatic
     var humidity = WeatherSource.automatic
+    var pressure = WeatherSource.automatic
+    var cloudCover = WeatherSource.automatic
+    var visibility = WeatherSource.automatic
 
-    var all: [WeatherSource] { [temperature, conditions, rain, wind, humidity] }
+    static let groups: [(title: String, path: WritableKeyPath<SourceChoices, WeatherSource>)] = [
+        ("Temperature and feels like", \.temperature), ("Conditions", \.conditions), ("Rain and snow", \.rain),
+        ("Wind", \.wind), ("Humidity and dew point", \.humidity), ("Pressure", \.pressure),
+        ("Cloud cover", \.cloudCover), ("Visibility", \.visibility),
+    ]
+
+    var all: [WeatherSource] { Self.groups.map { self[keyPath: $0.path] } }
     /// The sources that need a request of their own.
     var extra: Set<WeatherSource> { Set(all).subtracting([.automatic]) }
 
@@ -47,8 +56,21 @@ struct SourceChoices: Codable, Equatable {
         get { Set(all).count == 1 ? temperature : nil }
         set {
             guard let newValue else { return }
-            temperature = newValue; conditions = newValue; rain = newValue; wind = newValue; humidity = newValue
+            for group in Self.groups { self[keyPath: group.path] = newValue }
         }
+    }
+
+    init() {}
+
+    // Choices saved by an earlier version lack the newer groups.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        func read(_ key: CodingKeys) -> WeatherSource {
+            (try? values.decodeIfPresent(WeatherSource.self, forKey: key)) ?? .automatic
+        }
+        temperature = read(.temperature); conditions = read(.conditions); rain = read(.rain)
+        wind = read(.wind); humidity = read(.humidity); pressure = read(.pressure)
+        cloudCover = read(.cloudCover); visibility = read(.visibility)
     }
 
     private static let key = "sourceChoices"
@@ -75,6 +97,9 @@ struct SourceData: Equatable {
         var windGusts: Double?
         var precipitation: Double?
         var probability: Int?
+        var pressure: Double?
+        var cloudCover: Double?
+        var visibility: Double?
     }
 
     struct Day: Equatable {
@@ -95,14 +120,16 @@ struct SourceData: Equatable {
 extension Forecast {
     /// Replaces values with those of the chosen sources. Where a source has no value,
     /// the automatic one stays, and `notes` says so.
-    func applying(_ choices: SourceChoices, _ data: [WeatherSource: SourceData]) -> Forecast {
+    func applying(_ choices: SourceChoices, _ data: [WeatherSource: SourceData], now: Date = .now) -> Forecast {
         var result = self
         var gaps: [WeatherSource: Set<String>] = [:]
 
-        func pick<T>(_ base: T, _ source: WeatherSource, _ label: String, _ value: (SourceData) -> T?) -> T {
+        /// Gaps in the past aren't worth a note, so `report` is false there.
+        func pick<T>(_ base: T, _ source: WeatherSource, _ label: String, report: Bool = true,
+                     _ value: (SourceData) -> T?) -> T {
             guard source != .automatic, let there = data[source] else { return base }
             if let found = value(there) { return found }
-            gaps[source, default: []].insert(label)
+            if report { gaps[source, default: []].insert(label) }
             return base
         }
 
@@ -115,16 +142,37 @@ extension Forecast {
         result.current.windDirection = pick(c.windDirection, choices.wind, "wind") { $0.current.windDirection }
         result.current.windGusts = pick(c.windGusts, choices.wind, "gusts") { $0.current.windGusts }
 
+        result.current.pressure = pick(c.pressure, choices.pressure, "pressure") { $0.current.pressure.map { Optional($0) } }
+        result.current.cloudCover = pick(c.cloudCover, choices.cloudCover, "cloud cover") { $0.current.cloudCover.map { Optional($0) } }
+        result.current.visibility = pick(c.visibility, choices.visibility, "visibility") { $0.current.visibility.map { Optional($0) } }
+
         result.hours = hours.map { hour in
             var h = hour
-            h.temperature = pick(hour.temperature, choices.temperature, "temperature") { $0.hours[hour.start]?.temperature }
-            h.code = pick(hour.code, choices.conditions, "conditions") { $0.hours[hour.start]?.code }
-            h.precipitation = pick(hour.precipitation, choices.rain, "rain amount") { $0.hours[hour.start]?.precipitation }
-            h.probability = pick(hour.probability, choices.rain, "rain chance") { $0.hours[hour.start]?.probability }
+            let report = hour.start.addingTimeInterval(3600) > now
+            func take<T>(_ path: WritableKeyPath<Forecast.Hour, T>, _ source: WeatherSource, _ label: String,
+                         _ value: (SourceData.Values) -> T?) {
+                h[keyPath: path] = pick(hour[keyPath: path], source, label, report: report) { $0.hours[hour.start].flatMap(value) }
+            }
+            take(\.temperature, choices.temperature, "temperature") { $0.temperature }
+            take(\.feelsLike, choices.temperature, "feels like") { $0.feelsLike.map { Optional($0) } }
+            take(\.code, choices.conditions, "conditions") { $0.code }
+            take(\.precipitation, choices.rain, "rain amount") { $0.precipitation }
+            take(\.probability, choices.rain, "rain chance") { $0.probability }
+            take(\.humidity, choices.humidity, "humidity") { $0.humidity.map { Optional($0) } }
+            take(\.windSpeed, choices.wind, "wind") { $0.windSpeed.map { Optional($0) } }
+            take(\.windDirection, choices.wind, "wind") { $0.windDirection.map { Optional($0) } }
+            take(\.windGusts, choices.wind, "gusts") { $0.windGusts.map { Optional($0) } }
+            take(\.pressure, choices.pressure, "pressure") { $0.pressure.map { Optional($0) } }
+            take(\.cloudCover, choices.cloudCover, "cloud cover") { $0.cloudCover.map { Optional($0) } }
+            take(\.visibility, choices.visibility, "visibility") { $0.visibility.map { Optional($0) } }
             return h
         }
 
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let today = calendar.startOfDay(for: now)
         result.days = days.map { day in
+            guard day.date >= today else { return day }
             var d = day
             d.low = pick(day.low, choices.temperature, "daily temperatures") { $0.days[day.date]?.low }
             d.high = pick(day.high, choices.temperature, "daily temperatures") { $0.days[day.date]?.high }

@@ -17,6 +17,22 @@ enum Palette {
             : [Color(red: 0.133, green: 0.384, blue: 0.420), Color(red: 0.30, green: 0.55, blue: 0.56)]
     }
 
+    static func uv(_ index: Double) -> Color {
+        switch index.rounded() {
+        case ..<3: mint
+        case ..<6: Color(red: 0.98, green: 0.82, blue: 0.29)
+        case ..<8: Color(red: 0.98, green: 0.58, blue: 0.22)
+        case ..<11: Color(red: 0.94, green: 0.36, blue: 0.33)
+        default: Color(red: 0.72, green: 0.45, blue: 0.90)
+        }
+    }
+
+    /// Blue when freezing, through green and yellow to red when hot.
+    static func warmth(_ celsius: Double) -> Color {
+        let hue = 0.6 * (1 - min(max((celsius + 5) / 37, 0), 1))
+        return Color(hue: hue, saturation: 0.6, brightness: 0.98)
+    }
+
     static func warning(_ level: Int?) -> Color {
         switch level {
         case 2: Color(red: 1.0, green: 0.69, blue: 0.36)
