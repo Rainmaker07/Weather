@@ -9,6 +9,7 @@ struct Sample {
     var tides = Tides(levels: [])
     var history: [DayRecord] = []
     var climate: Climate?
+    var radar = Radar(frames: [], width: 1, height: 1, left: 0, top: 0, x: 0, y: 0)
 
     static func hamburg(now: Date = .now) -> Sample {
         let zone = TimeZone(identifier: "Europe/Berlin")!
@@ -72,6 +73,21 @@ struct Sample {
         sample.climate = Climate(dates: dates, highs: highs, lows: highs.map { $0 - 6 },
                                  rain: [2.2, 1.9, 1.8, 1.4, 1.8, 2.4, 2.7, 2.6, 2.1, 2.0, 2.1, 2.5],
                                  firstYear: 2016, lastYear: 2025)
+        // A band of rain moving in from the west, arriving in about a quarter of an hour.
+        let cell = RadarGrid.cell(latitude: 53.55, longitude: 9.99)
+        let side = 201
+        let frames = (-6...24).map { step in
+            let edge = 100 + (step - 3) * 4
+            let values = (0..<side * side).map { i -> Int16 in
+                let x = i % side, y = i / side
+                let depth = edge - x + Int(12 * sin(Double(y) / 17))
+                guard depth >= 0, depth < 70 else { return 0 }
+                return Int16(max(3, 60 - abs(depth - 30) * 2))
+            }
+            return Radar.Frame(date: now.addingTimeInterval(Double(step) * 300), values: values)
+        }
+        sample.radar = Radar(frames: frames, width: side, height: side,
+                             left: Int(cell.x.rounded()) - 100, top: Int(cell.y.rounded()) - 100, x: 100, y: 100)
         return sample
     }
 }

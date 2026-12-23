@@ -31,4 +31,7 @@ shot "$1" records-1 --cards verticalChart:tides,history
 shot "$1" monthly-vertical --cards verticalChart:monthly
 shot "$1" monthly-horizontal --cards horizontalChart:monthly
 shot "$1" records-compact --cards compact:tides,history,monthly
+for style in tallBars shortBars line text; do shot "$1" "rain-$style" --cards "$style:rain"; done
+shot "$1" rain-compact --cards compact:rain
+shot "$1" rain-map --cards tallBars:rain --radar-map
 shot "$1" compact-3 --cards compact:airQuality,pollen,daily,hourly

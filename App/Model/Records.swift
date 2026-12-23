@@ -102,6 +102,7 @@ final class RecordStore {
     private(set) var tides: Fetched<Tides> = .loading
     private(set) var history: Fetched<[DayRecord]> = .loading
     private(set) var climate: Fetched<Climate> = .loading
+    private(set) var radar: Fetched<Radar> = .loading
 
     private var spot = ""
     private var fetched: [CardKind: Date] = [:]
@@ -115,6 +116,7 @@ final class RecordStore {
         tides = .ready(sample.tides)
         history = .ready(sample.history)
         climate = sample.climate.map { .ready($0) } ?? .failed
+        radar = .ready(sample.radar)
     }
     #endif
 
@@ -127,6 +129,20 @@ final class RecordStore {
             tides = .loading
             history = .loading
             climate = .loading
+            radar = .loading
+        }
+        // First, as the card is the most pressing.
+        if kinds.contains(.rain), isOld(.rain, hours: 1.0 / 12) {
+            let result: Fetched<Radar>
+            do {
+                result = try await BrightSky.radar(for: place).map { .ready($0) } ?? .absent
+            } catch {
+                // An old picture of the rain would mislead.
+                result = .failed
+            }
+            guard spot == here else { return }
+            radar = result
+            if result != .failed { fetched[.rain] = .now }
         }
         if kinds.contains(.tides), isOld(.tides, hours: 3) {
             let result: Fetched<Tides>
@@ -158,6 +174,15 @@ final class RecordStore {
             } else if climate.value == nil {
                 climate = .failed
             }
+        }
+    }
+
+    /// Whether the next-hour card belongs on the screen.
+    func showsRain(_ card: CardSettings) -> Bool {
+        switch radar {
+        case .absent: false
+        case .ready(let radar): card.alwaysShow || radar.nextHour().contains { $0.rate > 0 }
+        case .loading, .failed: card.alwaysShow
         }
     }
 

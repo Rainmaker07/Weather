@@ -4,6 +4,7 @@ struct TodayView: View {
     @Environment(WeatherStore.self) private var store
     @Environment(CardStore.self) private var layout
     @Environment(RecordStore.self) private var records
+    @Environment(\.scenePhase) private var scenePhase
     @Binding var isSearching: Bool
     var openWarnings: () -> Void = {}
     @State private var editing: CardKind?
@@ -36,6 +37,9 @@ struct TodayView: View {
                 await loadRecords()
             }.value
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await loadRecords() } }
+        }
         // Again when the place or the set of cards changes, and after each new forecast.
         .task(id: RecordsNeeded(place: store.place, kinds: layout.cards.map(\.kind),
                                 fetchedAt: store.forecast?.fetchedAt)) { await loadRecords() }
@@ -46,6 +50,15 @@ struct TodayView: View {
                 CardSettingsView(kind: kind)
                     .toolbar { Button("Done") { editing = nil } }
             }
+        }
+    }
+
+    /// Tides only near the coast; next-hour rain only where there is radar and, usually, rain.
+    private func isShown(_ card: CardSettings) -> Bool {
+        switch card.kind {
+        case .tides: records.tides != .absent
+        case .rain: records.showsRain(card)
+        default: true
         }
     }
 
@@ -82,7 +95,7 @@ struct TodayView: View {
         ForEach(layout.cards) { card in
             if card.kind == .alerts {
                 AlertsCard(card: card, warnings: activeWarnings, open: openWarnings)
-            } else if card.kind != .tides || records.tides != .absent {  // Tides only near the coast.
+            } else if isShown(card) {
                 CardView(card: card, forecast: forecast, edit: { editing = card.kind }) { value in
                     if let i = layout.cards.firstIndex(where: { $0.kind == card.kind }) { layout.cards[i].picked = value }
                 }

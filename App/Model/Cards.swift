@@ -3,7 +3,7 @@ import Observation
 
 /// The cards that can be put on the Today screen.
 enum CardKind: String, Codable, CaseIterable, Identifiable {
-    case alerts, temperature, hourly, daily, precipitation, wind, uv, humidity, pressure, cloudCover, visibility, airQuality, pollen, sun, moon, tides, monthly, history, activities, photography, stargazing, dataGrid
+    case alerts, rain, temperature, hourly, daily, precipitation, wind, uv, humidity, pressure, cloudCover, visibility, airQuality, pollen, sun, moon, tides, monthly, history, activities, photography, stargazing, dataGrid
 
     var id: String { rawValue }
 
@@ -23,6 +23,7 @@ enum CardKind: String, Codable, CaseIterable, Identifiable {
         case .cloudCover: "Cloud cover"
         case .visibility: "Visibility"
         case .dataGrid: "Data points"
+        case .rain: "Next-hour rain"
         case .sun: "Sun"
         case .moon: "Moon"
         case .tides: "Tides"
@@ -50,6 +51,7 @@ enum CardKind: String, Codable, CaseIterable, Identifiable {
         case .cloudCover: "cloud.fill"
         case .visibility: "eye.fill"
         case .dataGrid: "square.grid.2x2.fill"
+        case .rain: "umbrella.fill"
         case .sun: "sunrise.fill"
         case .moon: "moon.fill"
         case .tides: "water.waves"
@@ -69,6 +71,7 @@ enum CardKind: String, Codable, CaseIterable, Identifiable {
         case .daily: [.verticalChart, .horizontalChart, .horizontalStack, .verticalStack]
         case .alerts: [.systemCard, .redCard, .justified, .centred]
         case .monthly: [.verticalChart, .horizontalChart]
+        case .rain: [.tallBars, .shortBars, .line, .text]
         case .airQuality, .pollen, .dataGrid, .sun, .moon, .tides, .history, .activities, .photography, .stargazing: []
         }
     }
@@ -78,6 +81,7 @@ enum CardStyle: String, Codable, Identifiable {
     case details, chart, icons
     case horizontalChart, verticalChart, horizontalStack, verticalStack
     case systemCard, redCard, justified, centred
+    case tallBars, shortBars, line, text
 
     var id: String { rawValue }
     var name: String {
@@ -93,6 +97,10 @@ enum CardStyle: String, Codable, Identifiable {
         case .redCard: "Red card"
         case .justified: "Simple, justified"
         case .centred: "Simple, centred"
+        case .tallBars: "Tall bar chart"
+        case .shortBars: "Short bar chart"
+        case .line: "Line chart"
+        case .text: "Text"
         }
     }
 }
@@ -140,6 +148,11 @@ struct CardSettings: Codable, Equatable, Identifiable {
 
     var activities = ActivityChoice.standard
 
+    // Next-hour rain.
+    var showMapToggle = true
+    var alwaysShow = false
+    var smoothLine = true
+
     var id: CardKind { kind }
 
     init(_ kind: CardKind) {
@@ -162,6 +175,7 @@ struct CardSettings: Codable, Equatable, Identifiable {
         read(.showConditionText, &showConditionText); read(.showSun, &showSun); read(.hourCount, &hourCount)
         read(.dayFeels, &dayFeels); read(.dayValues, &dayValues); read(.showDates, &showDates); read(.dayCount, &dayCount)
         read(.activities, &activities)
+        read(.showMapToggle, &showMapToggle); read(.alwaysShow, &alwaysShow); read(.smoothLine, &smoothLine)
         // A look saved before this card offered a choice.
         if !kind.styles.isEmpty, !kind.styles.contains(style) { style = kind.styles[0] }
     }

@@ -139,6 +139,14 @@ struct CardSettingsView: View {
             } footer: {
                 Text("The Ten days tab uses the same style and data points.")
             }
+        case (.rain, _):
+            Section {
+                Toggle("Chart and map switch", isOn: card.showMapToggle)
+                Toggle("Always show", isOn: card.alwaysShow)
+                if value.style == .line { Toggle("Smooth line", isOn: card.smoothLine) }
+            } footer: {
+                Text("With “Always show” off, the card appears only when rain is expected within the hour.")
+            }
         case (.temperature, _):
             Section("Show") {
                 Picker("Show", selection: card.temperature) {

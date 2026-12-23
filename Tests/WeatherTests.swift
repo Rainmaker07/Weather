@@ -199,6 +199,34 @@ final class WeatherTests: XCTestCase {
         XCTAssertNil(ActivityRules.best([0.1, 0.2]))
     }
 
+    /// The corners Bright Sky publishes for its radar grid.
+    func testRadarProjection() {
+        let corner = RadarGrid.cell(latitude: 55.86208711, longitude: 1.463301510)
+        XCTAssertEqual(corner.x, -0.5, accuracy: 0.01)
+        XCTAssertEqual(corner.y, -0.5, accuracy: 0.01)
+        let opposite = RadarGrid.cell(latitude: 45.68460578, longitude: 16.58086935)
+        XCTAssertEqual(opposite.x, 1099.5, accuracy: 0.01)
+        XCTAssertEqual(opposite.y, 1199.5, accuracy: 0.01)
+    }
+
+    func testRadarDecoding() throws {
+        // Four values (0, 25, 0, 300), packed the way the service sends them.
+        let json = #"{"radar":[{"timestamp":"2026-12-22T13:00:00+00:00","precipitation_5":"eJxjYJBkYGDQYQQAAPcARw=="}],"bbox":[10,20,11,21],"latlon_position":{"x":1.2,"y":0.9}}"#
+        let radar = try BrightSky.decodeRadar(Data(json.utf8))
+        XCTAssertEqual(radar.frames[0].values, [0, 25, 0, 300])
+        XCTAssertEqual(radar.rate(radar.frames[0]), 36, accuracy: 0.001)
+    }
+
+    func testRainSentences() {
+        func summary(_ rates: [Double]) -> String {
+            Radar.summary(rates.enumerated().map { .init(minutes: Double($0.offset * 5), rate: $0.element) })
+        }
+        XCTAssertEqual(summary([0, 0, 0]), "Clear for the hour.")
+        XCTAssertEqual(summary([0, 0, 1]), "Rain starting in 10 min.")
+        XCTAssertEqual(summary([1, 0, 0]), "Rain stopping in 5 min.")
+        XCTAssertEqual(summary([1, 1]), "Rain for the whole hour.")
+    }
+
     /// Talks to the real services, so a changed format is noticed. Only in the test job.
     func testLiveServices() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["LIVE"] == "1", "LIVE is not set")
@@ -235,6 +263,11 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(history.count, 31)
         let climate = try await OpenMeteo.climate(for: place, firstYear: 2016, lastYear: 2025)
         XCTAssertGreaterThan(climate.months[6].high, climate.months[0].high + 10)
+        let radar = try await BrightSky.radar(for: place)
+        XCTAssertGreaterThan(radar?.nextHour().count ?? 0, 8)
+        XCTAssertEqual(radar?.width, 201)
+        let outside = try await BrightSky.radar(for: Place(name: "London", detail: "", latitude: 51.5, longitude: -0.12))
+        XCTAssertNil(outside)
         let air = try await OpenMeteo.air(for: place)
         XCTAssertNotNil(air.index)
         guard case .loaded = try await BrightSky.warnings(for: place) else { return XCTFail("No answer for Berlin") }

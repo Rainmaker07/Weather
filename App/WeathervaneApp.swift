@@ -24,6 +24,7 @@ struct WeathervaneApp: App {
                     card.style = CardStyle(rawValue: String(parts[0])) ?? .details
                     card.compact = parts[0] == "compact"
                     card.temperature = .both
+                    card.alwaysShow = true
                     return card
                 }
             }

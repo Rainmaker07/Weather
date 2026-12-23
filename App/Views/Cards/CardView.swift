@@ -35,6 +35,7 @@ struct CardView: View {
         case (.airQuality, _): AirQualityCard(forecast: forecast, compact: card.compact)
         case (.pollen, _): PollenCard(forecast: forecast, compact: card.compact)
         case (.alerts, _): EmptyView()  // Drawn by AlertsCard, which has no panel.
+        case (.rain, _): RainCard(forecast: forecast, card: card)
         case (.tides, _): TidesCard(forecast: forecast, compact: card.compact)
         case (.history, _): HistoryCard(compact: card.compact)
         case (.monthly, _): MonthlyCard(forecast: forecast, card: card)
