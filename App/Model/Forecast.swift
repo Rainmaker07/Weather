@@ -56,6 +56,9 @@ struct Forecast: Codable, Equatable {
     var hours: [Hour]
     var days: [Day]
     var airQualityIndex: Int?
+    /// Where a chosen source couldn't be used. Optional so that older saved forecasts still load.
+    var notes: [String]?
+    var usesDWDStations: Bool?
 
     var timeZone: TimeZone { TimeZone(identifier: timeZoneID) ?? .current }
 

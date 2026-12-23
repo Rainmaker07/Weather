@@ -61,6 +61,7 @@ struct TodayView: View {
             .panel(Palette.foam)
 
         if let problem = store.problem { Label(problem, systemImage: "wifi.slash").panel() }
+        ForEach(forecast.notes ?? [], id: \.self) { Label($0, systemImage: "info.circle").font(.footnote).panel() }
 
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 20) {
@@ -92,6 +93,10 @@ struct TodayView: View {
             Text("Updated \(forecast.fetchedAt.formatted(date: .abbreviated, time: .shortened))")
             Link("Forecast and air quality: Open-Meteo (CC BY 4.0)", destination: URL(string: "https://open-meteo.com/")!)
                 .underline()
+            if forecast.usesDWDStations == true {
+                Link("Station data: Deutscher Wetterdienst, via Bright Sky", destination: URL(string: "https://brightsky.dev/")!)
+                    .underline()
+            }
         }
         .font(.footnote).padding(.top, 4)
     }

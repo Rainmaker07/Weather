@@ -67,6 +67,31 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "UIDeviceFamily") as? [Int], [1])
     }
 
+    func testMixingSources() throws {
+        let start = t0
+        let base = Forecast(fetchedAt: t0, timeZoneID: "Europe/Berlin",
+                            current: .init(temperature: 1, feelsLike: -2, humidity: 80, code: 3, isDay: true,
+                                           windSpeed: 10, windDirection: 180, windGusts: 20),
+                            hours: [hour(0)], days: [], airQualityIndex: nil)
+        var station = SourceData()
+        station.current.temperature = 4
+        station.hours[start] = .init(temperature: 6, precipitation: 2)
+        var choices = SourceChoices()
+        choices.temperature = .brightSky
+        choices.wind = .ecmwf
+
+        let mixed = base.applying(choices, [.brightSky: station])
+        XCTAssertEqual(mixed.current.temperature, 4)
+        XCTAssertEqual(mixed.current.feelsLike, -2)
+        XCTAssertEqual(mixed.hours[0].temperature, 6)
+        XCTAssertEqual(mixed.hours[0].precipitation, 0, "Rain was not chosen from this source")
+        XCTAssertEqual(mixed.current.windSpeed, 10)
+        XCTAssertEqual(mixed.notes?.count, 2, "One source failed and one has gaps")
+        XCTAssertNil(choices.everything)
+        choices.everything = .gfs
+        XCTAssertEqual(choices.extra, [.gfs])
+    }
+
     func testCompass() {
         XCTAssertEqual([0, 44, 270, 350, 360].map { Conditions.compass($0) }, ["N", "NE", "W", "N", "N"])
     }
@@ -81,6 +106,17 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(forecast.days.count, 10)
         XCTAssertGreaterThan(forecast.upcomingHours().count, 20)
         XCTAssertEqual(forecast.timeZoneID, "Europe/Berlin")
+        for source in WeatherSource.allCases where source != .automatic {
+            let data: SourceData
+            if let model = source.openMeteoModel {
+                data = try await OpenMeteo.data(model: model, for: place)
+            } else {
+                data = try await BrightSky.data(for: place, timeZone: forecast.timeZone)
+            }
+            XCTAssertNotNil(data.current.temperature, source.name)
+            XCTAssertNotNil(forecast.upcomingHours().first.flatMap { data.hours[$0.start]?.temperature }, source.name)
+            XCTAssertNotNil(data.days[forecast.days[1].date]?.high, source.name)
+        }
         let air = try await OpenMeteo.airQuality(for: place)
         XCTAssertNotNil(air)
         guard case .loaded = try await BrightSky.warnings(for: place) else { return XCTFail("No answer for Berlin") }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct RootView: View {
-    enum Tab: String { case today, days, warnings }
+    enum Tab: String { case today, days, warnings, settings }
 
     @Environment(WeatherStore.self) private var store
     @Environment(\.scenePhase) private var phase
@@ -21,6 +21,8 @@ struct RootView: View {
                     WarningsView()
                         .tabItem { Label("Warnings", systemImage: "exclamationmark.triangle") }.tag(Tab.warnings)
                         .badge(warningCount)
+                    SettingsView()
+                        .tabItem { Label("Settings", systemImage: "gearshape") }.tag(Tab.settings)
                 }
             }
         }

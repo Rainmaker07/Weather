@@ -10,6 +10,14 @@ final class WeatherStore {
     private(set) var isLoading = false
     /// Set when the last attempt failed. An older forecast may still be on screen.
     private(set) var problem: String?
+    /// Which source each value comes from. Changing it fetches again.
+    var choices = SourceChoices.load() {
+        didSet {
+            guard choices != oldValue else { return }
+            choices.save()
+            Task { await refresh() }
+        }
+    }
 
     private let location = LocationProvider()
     private let usesSampleData: Bool
@@ -77,16 +85,20 @@ final class WeatherStore {
     func refresh() async {
         guard !usesSampleData, let place else { return }
         isLoading = true
+        let chosen = choices
         async let newForecast = OpenMeteo.forecast(for: place)
         async let newAir = OpenMeteo.airQuality(for: place)
         async let newWarnings = BrightSky.warnings(for: place)
 
-        let forecastResult: Forecast? = try? await newForecast
+        var forecastResult: Forecast? = try? await newForecast
+        if let base = forecastResult {
+            forecastResult = base.applying(chosen, await Self.fetch(chosen.extra, for: place, timeZone: base.timeZone))
+        }
         let air: Int? = (try? await newAir) ?? nil
         let warningsResult = (try? await newWarnings) ?? .failed
 
-        // The user may have switched places, or let go of pull-to-refresh, meanwhile.
-        guard place == self.place else { return }
+        // The user may have switched places or sources, or let go of pull-to-refresh, meanwhile.
+        guard place == self.place, chosen == choices else { return }
         isLoading = false
         guard !Task.isCancelled else { return }
         warnings = warningsResult
@@ -98,6 +110,24 @@ final class WeatherStore {
         } else {
             problem = forecast == nil ? "Couldn’t load the forecast. Check your connection and try again."
                 : "Couldn’t update. Showing the last saved forecast."
+        }
+    }
+
+    /// A source that fails is left out of the result.
+    private nonisolated static func fetch(_ sources: Set<WeatherSource>, for place: Place,
+                                          timeZone: TimeZone) async -> [WeatherSource: SourceData] {
+        await withTaskGroup(of: (WeatherSource, SourceData?).self) { group in
+            for source in sources {
+                group.addTask {
+                    if let model = source.openMeteoModel {
+                        return (source, try? await OpenMeteo.data(model: model, for: place))
+                    }
+                    return (source, try? await BrightSky.data(for: place, timeZone: timeZone))
+                }
+            }
+            var result: [WeatherSource: SourceData] = [:]
+            for await (source, data) in group { result[source] = data }
+            return result
         }
     }
 

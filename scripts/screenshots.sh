@@ -4,7 +4,7 @@ set -euo pipefail
 mkdir -p build/screenshots
 xcrun simctl bootstatus "$1" -b
 xcrun simctl install "$1" "$2"
-for tab in today days warnings; do
+for tab in today days warnings settings; do
   xcrun simctl launch --terminate-running-process "$1" com.rainmaker07.weathervane --sample --tab "$tab"
   sleep 6
   xcrun simctl io "$1" screenshot "build/screenshots/$tab.png"
