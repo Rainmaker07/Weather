@@ -3,6 +3,7 @@ build/
 DerivedData/
 *.xcodeproj
 App/Info.plist
+App/Weathervane.entitlements
 *.p8
 *.p12
 *.mobileprovision

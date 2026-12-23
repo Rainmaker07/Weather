@@ -1,8 +1,8 @@
 import Foundation
 
-/// Where a value can come from. All are free and need no key.
+/// Where a value can come from. None costs extra or needs a key.
 enum WeatherSource: String, Codable, CaseIterable, Identifiable {
-    case automatic, icon, ecmwf, gfs, meteoFrance, brightSky
+    case automatic, icon, ecmwf, gfs, meteoFrance, brightSky, apple
 
     var id: String { rawValue }
 
@@ -14,17 +14,18 @@ enum WeatherSource: String, Codable, CaseIterable, Identifiable {
         case .gfs: "NOAA GFS model"
         case .meteoFrance: "Météo-France model"
         case .brightSky: "DWD stations (Bright Sky)"
+        case .apple: "Apple Weather"
         }
     }
 
-    /// The `models` value Open-Meteo expects. Nil for the default and for Bright Sky.
+    /// The `models` value Open-Meteo expects. Nil for sources that aren't Open-Meteo models.
     var openMeteoModel: String? {
         switch self {
         case .icon: "icon_seamless"
         case .ecmwf: "ecmwf_ifs025"
         case .gfs: "gfs_seamless"
         case .meteoFrance: "meteofrance_seamless"
-        case .automatic, .brightSky: nil
+        case .automatic, .brightSky, .apple: nil
         }
     }
 }
@@ -141,6 +142,7 @@ extension Forecast {
         }
         result.notes = notes.sorted()
         result.usesDWDStations = data[.brightSky] != nil
+        result.usesAppleWeather = data[.apple] != nil
         return result
     }
 }

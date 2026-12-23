@@ -90,6 +90,7 @@ struct TodayView: View {
         }
 
         VStack(spacing: 4) {
+            if forecast.usesAppleWeather == true { AppleWeatherCredit() }
             Text("Updated \(forecast.fetchedAt.formatted(date: .abbreviated, time: .shortened))")
             Link("Forecast and air quality: Open-Meteo (CC BY 4.0)", destination: URL(string: "https://open-meteo.com/")!)
                 .underline()

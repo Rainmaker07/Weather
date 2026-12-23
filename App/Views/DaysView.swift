@@ -20,6 +20,9 @@ struct DaysView: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 4)
                     .background(Palette.deep, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    if forecast.usesAppleWeather == true {
+                        AppleWeatherCredit().font(.footnote).frame(maxWidth: .infinity)
+                    }
                 } else {
                     NoForecastView()
                 }

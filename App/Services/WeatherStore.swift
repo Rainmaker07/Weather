@@ -122,6 +122,9 @@ final class WeatherStore {
                     if let model = source.openMeteoModel {
                         return (source, try? await OpenMeteo.data(model: model, for: place))
                     }
+                    if source == .apple {
+                        return (source, try? await AppleWeather.data(for: place, timeZone: timeZone))
+                    }
                     return (source, try? await BrightSky.data(for: place, timeZone: timeZone))
                 }
             }

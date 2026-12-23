@@ -106,7 +106,7 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(forecast.days.count, 10)
         XCTAssertGreaterThan(forecast.upcomingHours().count, 20)
         XCTAssertEqual(forecast.timeZoneID, "Europe/Berlin")
-        for source in WeatherSource.allCases where source != .automatic {
+        for source in WeatherSource.allCases where source != .automatic && source != .apple {  // WeatherKit needs a signed app.
             let data: SourceData
             if let model = source.openMeteoModel {
                 data = try await OpenMeteo.data(model: model, for: place)

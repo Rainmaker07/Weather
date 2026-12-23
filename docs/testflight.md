@@ -2,7 +2,7 @@
 
 Do this once. You can do all of it in a browser.
 
-1. **Register the app ID.** On [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), go to Identifiers, then +, App IDs, App. Choose *Explicit* and enter `com.rainmaker07.weathervane`. No extra capabilities are needed yet.
+1. **Register the app ID.** On [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), go to Identifiers, then +, App IDs, App. Choose *Explicit* and enter `com.rainmaker07.weathervane`. Tick **WeatherKit** on both the *Capabilities* and the *App Services* tab.
 2. **Create the app.** On [App Store Connect](https://appstoreconnect.apple.com/apps), choose +, New App, iOS, and pick that bundle ID. The name must be unique on the App Store, but you can change it later.
 3. **Create an API key.** In App Store Connect, go to Users and Access, Integrations, App Store Connect API, Team Keys. Give the key the **Admin** role, because lesser roles can't sign with Apple's cloud certificate. Download the `.p8` file. Apple lets you download it only once.
 4. **Add four secrets on GitHub.** In this repository, go to Settings, Secrets and variables, Actions, New repository secret.

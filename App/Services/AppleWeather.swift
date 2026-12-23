@@ -1,0 +1,65 @@
+import CoreLocation
+import WeatherKit
+
+/// Apple Weather through WeatherKit. Needs the WeatherKit entitlement, so it only works in a signed build.
+enum AppleWeather {
+    static func data(for place: Place, timeZone: TimeZone) async throws -> SourceData {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let start = calendar.startOfDay(for: .now)
+        let end = calendar.date(byAdding: .day, value: 10, to: start)!
+        let location = CLLocation(latitude: place.queryLatitude, longitude: place.queryLongitude)
+        let (current, hourly, daily) = try await WeatherService.shared.weather(
+            for: location, including: .current,
+            .hourly(startDate: start, endDate: end), .daily(startDate: start, endDate: end))
+
+        func celsius(_ value: Measurement<UnitTemperature>) -> Double { value.converted(to: .celsius).value }
+        func kmh(_ value: Measurement<UnitSpeed>) -> Double { value.converted(to: .kilometersPerHour).value }
+        func percent(_ value: Double) -> Int { Int((value * 100).rounded()) }
+
+        var result = SourceData()
+        result.current = .init(
+            temperature: celsius(current.temperature), feelsLike: celsius(current.apparentTemperature),
+            humidity: current.humidity * 100, code: code(current.condition), windSpeed: kmh(current.wind.speed),
+            windDirection: current.wind.direction.converted(to: .degrees).value,
+            windGusts: current.wind.gust.map(kmh))
+        for hour in hourly {
+            result.hours[hour.date] = .init(
+                temperature: celsius(hour.temperature), code: code(hour.condition),
+                precipitation: hour.precipitationAmount.converted(to: .millimeters).value,
+                probability: percent(hour.precipitationChance))
+        }
+        for day in daily {
+            let date = calendar.startOfDay(for: day.date)
+            let amounts = result.hours.filter { calendar.startOfDay(for: $0.key) == date }.compactMap(\.value.precipitation)
+            result.days[date] = .init(
+                code: code(day.condition), low: celsius(day.lowTemperature), high: celsius(day.highTemperature),
+                precipitation: amounts.isEmpty ? nil : amounts.reduce(0, +),
+                probability: percent(day.precipitationChance))
+        }
+        return result
+    }
+
+    /// Apple's conditions as WMO codes. Nil for those with no equivalent.
+    static func code(_ condition: WeatherCondition) -> Int? {
+        switch condition {
+        case .clear, .hot, .frigid: 0
+        case .mostlyClear: 1
+        case .partlyCloudy: 2
+        case .mostlyCloudy, .cloudy: 3
+        case .foggy, .haze, .smoky: 45
+        case .drizzle: 53
+        case .freezingDrizzle: 56
+        case .rain: 63
+        case .heavyRain: 65
+        case .sunShowers: 80
+        case .freezingRain, .sleet, .wintryMix: 66
+        case .flurries, .sunFlurries: 71
+        case .snow, .blowingSnow: 73
+        case .heavySnow, .blizzard: 75
+        case .hail: 96
+        case .thunderstorms, .isolatedThunderstorms, .scatteredThunderstorms, .strongStorms: 95
+        default: nil
+        }
+    }
+}
