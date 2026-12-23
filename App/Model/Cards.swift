@@ -3,12 +3,16 @@ import Observation
 
 /// The cards that can be put on the Today screen.
 enum CardKind: String, Codable, CaseIterable, Identifiable {
-    case temperature, hourly, precipitation, wind, uv, humidity, pressure, cloudCover, visibility, dataGrid
+    case alerts, temperature, hourly, daily, precipitation, wind, uv, humidity, pressure, cloudCover, visibility, airQuality, pollen, dataGrid
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .alerts: "Weather alerts"
+        case .daily: "Daily forecast"
+        case .airQuality: "Air quality"
+        case .pollen: "Pollen"
         case .temperature: "Temperature"
         case .hourly: "Hourly forecast"
         case .precipitation: "Precipitation"
@@ -24,6 +28,10 @@ enum CardKind: String, Codable, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
+        case .alerts: "exclamationmark.triangle.fill"
+        case .daily: "calendar"
+        case .airQuality: "aqi.medium"
+        case .pollen: "leaf.fill"
         case .temperature: "thermometer.medium"
         case .hourly: "clock"
         case .precipitation: "drop.fill"
@@ -41,15 +49,35 @@ enum CardKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .temperature, .precipitation, .wind, .uv: [.details, .chart, .icons]
         case .humidity, .pressure, .cloudCover, .visibility: [.details, .chart]
-        case .hourly, .dataGrid: []
+        case .hourly: [.horizontalStack, .horizontalChart, .verticalChart, .verticalStack]
+        case .daily: [.verticalChart, .horizontalChart, .horizontalStack, .verticalStack]
+        case .alerts: [.systemCard, .redCard, .justified, .centred]
+        case .airQuality, .pollen, .dataGrid: []
         }
     }
 }
 
 enum CardStyle: String, Codable, Identifiable {
     case details, chart, icons
+    case horizontalChart, verticalChart, horizontalStack, verticalStack
+    case systemCard, redCard, justified, centred
+
     var id: String { rawValue }
-    var name: String { rawValue.capitalized }
+    var name: String {
+        switch self {
+        case .details: "Details"
+        case .chart: "Chart"
+        case .icons: "Icons"
+        case .horizontalChart: "Horizontal chart"
+        case .verticalChart: "Vertical chart"
+        case .horizontalStack: "Horizontal stack"
+        case .verticalStack: "Vertical stack"
+        case .systemCard: "System card"
+        case .redCard: "Red card"
+        case .justified: "Simple, justified"
+        case .centred: "Simple, centred"
+        }
+    }
 }
 
 /// Which temperature the temperature card shows.
@@ -76,9 +104,29 @@ struct CardSettings: Codable, Equatable, Identifiable {
     /// What the data grid shows, in order.
     var points = DataPoint.standard
 
+    // Hourly forecast.
+    var showLine = true
+    var lineColor = LineColor.warmth
+    var lineOnIcon = true
+    var hourValues: [HourValue] = [.rainChance]
+    var showValuePicker = false
+    var picked = HourValue.rainChance
+    var showConditionText = false
+    var showSun = true
+    var hourCount = 24
+
+    // Daily forecast (which also uses showLine).
+    var dayFeels = false
+    var dayValues: [DayValue] = [.rainChance]
+    var showDates = false
+    var dayCount = 7
+
     var id: CardKind { kind }
 
-    init(_ kind: CardKind) { self.kind = kind }
+    init(_ kind: CardKind) {
+        self.kind = kind
+        style = kind.styles.first ?? .details
+    }
 
     // Settings saved by an earlier version may lack newer ones.
     init(from decoder: Decoder) throws {
@@ -90,6 +138,12 @@ struct CardSettings: Codable, Equatable, Identifiable {
         read(.style, &style); read(.compact, &compact); read(.temperature, &temperature)
         read(.showProbability, &showProbability); read(.showGusts, &showGusts)
         read(.showDewPoint, &showDewPoint); read(.points, &points)
+        read(.showLine, &showLine); read(.lineColor, &lineColor); read(.lineOnIcon, &lineOnIcon)
+        read(.hourValues, &hourValues); read(.showValuePicker, &showValuePicker); read(.picked, &picked)
+        read(.showConditionText, &showConditionText); read(.showSun, &showSun); read(.hourCount, &hourCount)
+        read(.dayFeels, &dayFeels); read(.dayValues, &dayValues); read(.showDates, &showDates); read(.dayCount, &dayCount)
+        // A look saved before this card offered a choice.
+        if !kind.styles.isEmpty, !kind.styles.contains(style) { style = kind.styles[0] }
     }
 }
 
@@ -103,12 +157,35 @@ final class CardStore {
     private let saves: Bool
     private static let key = "cards"
 
-    static let standard: [CardSettings] = [CardKind.temperature, .hourly, .precipitation, .wind, .dataGrid].map { CardSettings($0) }
+    private static let versionKey = "cardsVersion"
+
+    static let standard: [CardSettings] = [CardKind.alerts, .temperature, .hourly, .daily, .precipitation, .wind, .dataGrid]
+        .map { CardSettings($0) }
+
+    /// Puts cards that are new in this version into an arrangement saved before them.
+    static func upgraded(_ saved: [CardSettings], from version: Int) -> [CardSettings] {
+        var cards = saved
+        if version < 2 {
+            if !cards.contains(where: { $0.kind == .alerts }) { cards.insert(CardSettings(.alerts), at: 0) }
+            if !cards.contains(where: { $0.kind == .daily }) {
+                let hourly = cards.firstIndex { $0.kind == .hourly }
+                cards.insert(CardSettings(.daily), at: hourly.map { $0 + 1 } ?? cards.count)
+            }
+        }
+        return cards
+    }
 
     init() {
         saves = true
-        cards = UserDefaults.standard.data(forKey: Self.key)
-            .flatMap { try? JSONDecoder().decode([CardSettings].self, from: $0) } ?? Self.standard
+        let saved = UserDefaults.standard.data(forKey: Self.key)
+            .flatMap { try? JSONDecoder().decode([CardSettings].self, from: $0) }
+        let version = UserDefaults.standard.integer(forKey: Self.versionKey)
+        cards = saved.map { Self.upgraded($0, from: version) } ?? Self.standard
+        UserDefaults.standard.set(2, forKey: Self.versionKey)
+        // didSet doesn't run here, and the upgrade must not be lost.
+        if saved != nil, version < 2 {
+            UserDefaults.standard.set(try? JSONEncoder().encode(cards), forKey: Self.key)
+        }
     }
 
     #if DEBUG

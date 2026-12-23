@@ -35,17 +35,29 @@ enum OpenMeteo {
         return try decodeForecast(data, now: .now)
     }
 
-    /// European Air Quality Index right now.
-    static func airQuality(for place: Place) async throws -> Int? {
-        struct Response: Decodable {
-            struct Current: Decodable { var european_aqi: Double? }
-            var current: Current
-        }
+    /// European Air Quality Index and pollen right now.
+    static func air(for place: Place) async throws -> (index: Int?, pollen: Pollen?) {
         let data = try await HTTP.get("https://air-quality-api.open-meteo.com/v1/air-quality", [
             "latitude": String(place.queryLatitude), "longitude": String(place.queryLongitude),
-            "current": "european_aqi",
+            "current": "european_aqi,alder_pollen,birch_pollen,olive_pollen,grass_pollen,mugwort_pollen,ragweed_pollen",
         ])
-        return try JSONDecoder().decode(Response.self, from: data).current.european_aqi.map { Int($0.rounded()) }
+        return try decodeAir(data)
+    }
+
+    static func decodeAir(_ data: Data) throws -> (index: Int?, pollen: Pollen?) {
+        struct Response: Decodable {
+            struct Current: Decodable {
+                var european_aqi: Double?
+                var alder_pollen, birch_pollen, olive_pollen, grass_pollen, mugwort_pollen, ragweed_pollen: Double?
+            }
+            var current: Current
+        }
+        let c = try JSONDecoder().decode(Response.self, from: data).current
+        // The plant with the most pollen stands for its group.
+        let pollen = Pollen(tree: [c.alder_pollen, c.birch_pollen, c.olive_pollen].compactMap { $0 }.max(),
+                            grass: c.grass_pollen,
+                            weed: [c.mugwort_pollen, c.ragweed_pollen].compactMap { $0 }.max())
+        return (c.european_aqi.map { Int($0.rounded()) }, pollen == Pollen() ? nil : pollen)
     }
 
     static func search(_ text: String) async throws -> [Place] {

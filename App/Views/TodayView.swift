@@ -4,6 +4,7 @@ struct TodayView: View {
     @Environment(WeatherStore.self) private var store
     @Environment(CardStore.self) private var layout
     @Binding var isSearching: Bool
+    var openWarnings: () -> Void = {}
     @State private var editing: CardKind?
     @State private var isArranging = false
 
@@ -39,6 +40,11 @@ struct TodayView: View {
         }
     }
 
+    private var activeWarnings: [WeatherWarning] {
+        guard case .loaded(let all) = store.warnings else { return [] }
+        return all.filter { $0.isActive(at: .now) }
+    }
+
     private var cardsOnly: Bool {
         #if DEBUG
         ProcessInfo.processInfo.arguments.contains("--cards")
@@ -55,7 +61,13 @@ struct TodayView: View {
         ForEach(forecast.notes ?? [], id: \.self) { Label($0, systemImage: "info.circle").font(.footnote).panel() }
 
         ForEach(layout.cards) { card in
-            CardView(card: card, forecast: forecast) { editing = card.kind }
+            if card.kind == .alerts {
+                AlertsCard(card: card, warnings: activeWarnings, open: openWarnings)
+            } else {
+                CardView(card: card, forecast: forecast, edit: { editing = card.kind }) { value in
+                    if let i = layout.cards.firstIndex(where: { $0.kind == card.kind }) { layout.cards[i].picked = value }
+                }
+            }
         }
 
         Button { isArranging = true } label: {

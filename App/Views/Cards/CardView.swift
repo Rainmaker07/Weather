@@ -5,6 +5,7 @@ struct CardView: View {
     var card: CardSettings
     var forecast: Forecast
     var edit: (() -> Void)?
+    var pick: ((HourValue) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: card.compact ? 8 : 12) {
@@ -28,7 +29,11 @@ struct CardView: View {
     @ViewBuilder
     private var content: some View {
         switch (card.kind, card.style) {
-        case (.hourly, _): HourlyCard(forecast: forecast, compact: card.compact)
+        case (.hourly, _): HourlyCard(forecast: forecast, card: card, pick: pick)
+        case (.daily, _): DailyCard(forecast: forecast, card: card, count: card.dayCount)
+        case (.airQuality, _): AirQualityCard(forecast: forecast, compact: card.compact)
+        case (.pollen, _): PollenCard(forecast: forecast, compact: card.compact)
+        case (.alerts, _): EmptyView()  // Drawn by AlertsCard, which has no panel.
         case (.dataGrid, _): DataGridCard(forecast: forecast, card: card)
         case (.temperature, .details): TemperatureDetails(forecast: forecast, card: card)
         case (.precipitation, .details): PrecipitationDetails(forecast: forecast, card: card)
@@ -40,6 +45,7 @@ struct CardView: View {
         case (.visibility, .details): VisibilityDetails(forecast: forecast, card: card)
         case (_, .chart): CardChart(forecast: forecast, card: card)
         case (_, .icons): DayPartsCard(forecast: forecast, card: card)
+        default: EmptyView()
         }
     }
 }

@@ -73,6 +73,7 @@ struct Forecast: Codable, Equatable {
     var hours: [Hour]
     var days: [Day]
     var airQualityIndex: Int?
+    var pollen: Pollen?
     /// Where a chosen source couldn't be used. Optional so that older saved forecasts still load.
     var notes: [String]?
     var usesDWDStations: Bool?

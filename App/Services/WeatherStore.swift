@@ -87,14 +87,14 @@ final class WeatherStore {
         isLoading = true
         let chosen = choices
         async let newForecast = OpenMeteo.forecast(for: place)
-        async let newAir = OpenMeteo.airQuality(for: place)
+        async let newAir = OpenMeteo.air(for: place)
         async let newWarnings = BrightSky.warnings(for: place)
 
         var forecastResult: Forecast? = try? await newForecast
         if let base = forecastResult {
             forecastResult = base.applying(chosen, await Self.fetch(chosen.extra, for: place, timeZone: base.timeZone))
         }
-        let air: Int? = (try? await newAir) ?? nil
+        let air = try? await newAir
         let warningsResult = (try? await newWarnings) ?? .failed
 
         // The user may have switched places or sources, or let go of pull-to-refresh, meanwhile.
@@ -103,7 +103,8 @@ final class WeatherStore {
         guard !Task.isCancelled else { return }
         warnings = warningsResult
         if var fresh = forecastResult {
-            fresh.airQualityIndex = air
+            fresh.airQualityIndex = air?.index
+            fresh.pollen = air?.pollen
             forecast = fresh
             problem = nil
             save()

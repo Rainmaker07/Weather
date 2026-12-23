@@ -22,13 +22,24 @@ struct CardSettingsView: View {
     private func settings(_ card: Binding<CardSettings>, _ value: CardSettings) -> some View {
         if let forecast = store.forecast {
             Section("Preview") {
-                CardView(card: value, forecast: forecast)
-                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                Group {
+                    if kind == .alerts {
+                        AlertsCard(card: value, warnings: previewWarnings) {}
+                    } else {
+                        CardView(card: value, forecast: forecast, pick: { card.wrappedValue.picked = $0 })
+                    }
+                }
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
         }
         Group {
             Section("Appearance") {
-                if !kind.styles.isEmpty {
+                if kind.styles.count > 3 {
+                    Picker("Style", selection: card.style) {
+                        ForEach(kind.styles) { Text($0.name).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                } else if !kind.styles.isEmpty {
                     Picker("Style", selection: card.style) {
                         ForEach(kind.styles) { Text($0.name).tag($0) }
                     }
@@ -58,6 +69,48 @@ struct CardSettingsView: View {
     @ViewBuilder
     private func options(_ card: Binding<CardSettings>, _ value: CardSettings) -> some View {
         switch (kind, value.style) {
+        case (.hourly, _):
+            if value.style == .horizontalChart || value.style == .verticalChart {
+                Section("Line") {
+                    Toggle("Show data line", isOn: card.showLine)
+                    Picker("Line colour", selection: card.lineColor) {
+                        ForEach(LineColor.allCases) { Text($0.name).tag($0) }
+                    }
+                    if value.style == .horizontalChart { Toggle("Centre line on icon", isOn: card.lineOnIcon) }
+                }
+            }
+            Section("Data") {
+                Stepper("\(value.hourCount) hours", value: card.hourCount, in: 6...48, step: 6)
+                Toggle("Sunrise and sunset", isOn: card.showSun)
+                if value.style == .verticalChart || value.style == .verticalStack {
+                    Toggle("Conditions as text", isOn: card.showConditionText)
+                }
+                Toggle("Value picker on the card", isOn: card.showValuePicker)
+            }
+            if !value.showValuePicker {
+                Section("Data points") {
+                    ForEach(HourValue.allCases) { item in
+                        Toggle(item.title, isOn: contains(card.hourValues, item))
+                    }
+                }
+            }
+        case (.daily, _):
+            Section("Data") {
+                Picker("Temperature", selection: card.dayFeels) {
+                    Text("Actual").tag(false)
+                    Text("Feels like").tag(true)
+                }
+                Stepper("\(value.dayCount) days", value: card.dayCount, in: 3...10)
+                Toggle("Show dates", isOn: card.showDates)
+                Toggle("Show data line", isOn: card.showLine)
+            }
+            Section {
+                ForEach(DayValue.allCases) { item in Toggle(item.title, isOn: contains(card.dayValues, item)) }
+            } header: {
+                Text("Data points")
+            } footer: {
+                Text("The Ten days tab uses the same style and data points.")
+            }
         case (.temperature, _):
             Section("Show") {
                 Picker("Show", selection: card.temperature) {
@@ -74,5 +127,24 @@ struct CardSettingsView: View {
         default:
             EmptyView()
         }
+    }
+
+    /// A switch that adds an item to a list or takes it out.
+    private func contains<T: Equatable>(_ list: Binding<[T]>, _ item: T) -> Binding<Bool> {
+        Binding(get: { list.wrappedValue.contains(item) }, set: { on in
+            list.wrappedValue.removeAll { $0 == item }
+            if on { list.wrappedValue.append(item) }
+        })
+    }
+
+    /// Today's warnings, or a made-up one so the styles can still be seen.
+    private var previewWarnings: [WeatherWarning] {
+        if case .loaded(let all) = store.warnings {
+            let active = all.filter { $0.isActive(at: .now) }
+            if !active.isEmpty { return active }
+        }
+        return [WeatherWarning(id: "preview", title: "Example warning", text: "", onset: .now,
+                               expires: .now.addingTimeInterval(1740)),
+                WeatherWarning(id: "preview2", title: "Wind", text: "", onset: .now)]
     }
 }

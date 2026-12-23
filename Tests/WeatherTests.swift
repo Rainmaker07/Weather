@@ -127,6 +127,23 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(forecast.rainNextDay(from: t0), 12, accuracy: 0.001)
     }
 
+    func testAirAndPollen() throws {
+        let air = try OpenMeteo.decodeAir(Data(#"{"current":{"european_aqi":33.6,"alder_pollen":0.4,"birch_pollen":20,"olive_pollen":null,"grass_pollen":null,"mugwort_pollen":null,"ragweed_pollen":null}}"#.utf8))
+        XCTAssertEqual(air.index, 34)
+        XCTAssertEqual(air.pollen, Pollen(tree: 20, grass: nil, weed: nil))
+        XCTAssertEqual(PollenLevel(grains: 0, kind: .grass), .minimal)
+        XCTAssertEqual(PollenLevel(grains: 20, kind: .tree), .medium)
+        XCTAssertEqual(PollenLevel(grains: 900, kind: .weed), .veryHigh)
+    }
+
+    @MainActor
+    func testNewCardsAreAddedToASavedArrangement() {
+        let old = [CardKind.temperature, .hourly, .wind].map { CardSettings($0) }
+        XCTAssertEqual(CardStore.upgraded(old, from: 0).map(\.kind), [.alerts, .temperature, .hourly, .daily, .wind])
+        XCTAssertEqual(CardStore.upgraded(old, from: 2), old)
+        XCTAssertEqual(CardSettings(.hourly).style, .horizontalStack)
+    }
+
     /// Talks to the real services, so a changed format is noticed. Only in the test job.
     func testLiveServices() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["LIVE"] == "1", "LIVE is not set")
@@ -154,8 +171,8 @@ final class WeatherTests: XCTestCase {
             XCTAssertNotNil(forecast.upcomingHours().first.flatMap { data.hours[$0.start]?.temperature }, source.name)
             XCTAssertNotNil(data.days[forecast.upcomingDays()[1].date]?.high, source.name)
         }
-        let air = try await OpenMeteo.airQuality(for: place)
-        XCTAssertNotNil(air)
+        let air = try await OpenMeteo.air(for: place)
+        XCTAssertNotNil(air.index)
         guard case .loaded = try await BrightSky.warnings(for: place) else { return XCTFail("No answer for Berlin") }
         let london = Place(name: "London", detail: "", latitude: 51.5, longitude: -0.12)
         let abroad = try await BrightSky.warnings(for: london)

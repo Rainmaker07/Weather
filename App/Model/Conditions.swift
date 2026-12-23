@@ -65,6 +65,15 @@ enum Conditions {
         }
     }
 
+    static func airAdvice(_ index: Int) -> String {
+        switch index {
+        case ..<40: "A good time to be outside."
+        case ..<60: "Fine for most people. Sensitive people may want to take it easier."
+        case ..<80: "Consider less strenuous activity outdoors, especially with asthma."
+        default: "Limit time outdoors and avoid hard exercise there."
+        }
+    }
+
     static func uv(_ index: Double) -> String {
         switch index.rounded() {
         case ..<3: "Low"

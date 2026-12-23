@@ -130,6 +130,7 @@ private struct Compass: View {
             Circle().stroke(Palette.panel, lineWidth: 6)
             ForEach(Array(["N", "E", "S", "W"].enumerated()), id: \.offset) { i, name in
                 Text(name).font(.caption2.bold()).foregroundStyle(Palette.muted)
+                    .rotationEffect(.degrees(Double(i) * -90))  // Keeps the letter upright.
                     .offset(y: -42)
                     .rotationEffect(.degrees(Double(i) * 90))
             }
@@ -343,36 +344,6 @@ struct DataGridCard: View {
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }
                 .accessibilityElement(children: .combine)
-            }
-        }
-    }
-}
-
-struct HourlyCard: View {
-    var forecast: Forecast
-    var compact: Bool
-
-    var body: some View {
-        let now = Date.now
-        let current = forecast.current
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: compact ? 16 : 20) {
-                ForEach(forecast.upcomingHours(from: now)) { hour in
-                    // "Now" shows the current reading, so it always agrees with the top of the screen.
-                    let isNow = hour.start <= now
-                    VStack(spacing: compact ? 3 : 6) {
-                        Text(isNow ? "Now" : forecast.clock(hour.start)).font(.subheadline)
-                        WeatherSymbol(code: isNow ? current.code : hour.code, isDay: isNow ? current.isDay : hour.isDay)
-                            .font(compact ? .body : .title2).frame(height: compact ? 22 : 30)
-                        Text((isNow ? current.temperature : hour.temperature).degrees)
-                            .font(.system(.headline, design: .rounded))
-                        if !compact {
-                            Text("\(hour.probability)%").font(.footnote).foregroundStyle(Palette.mint)
-                                .accessibilityLabel("\(hour.probability) percent chance of rain or snow")
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
             }
         }
     }

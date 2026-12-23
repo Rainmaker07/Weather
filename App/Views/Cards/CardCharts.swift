@@ -48,7 +48,7 @@ struct CardChart: View {
                     summary("MIN \(Readings.kilometres(low * 1000))")
                     bars(values, top: values.map(\.value).max() ?? 10) { _ in Palette.mint }
                 } else { NoValue() }
-            case .hourly, .dataGrid:
+            case .alerts, .hourly, .daily, .airQuality, .pollen, .dataGrid:
                 EmptyView()
             }
         }

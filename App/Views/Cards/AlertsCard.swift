@@ -1,0 +1,75 @@
+import SwiftUI
+
+/// Active DWD warnings on the Today screen. A tap opens the Warnings tab.
+struct AlertsCard: View {
+    var card: CardSettings
+    var warnings: [WeatherWarning]
+    var open: () -> Void
+
+    private static let red = Color(red: 0.83, green: 0.16, blue: 0.16)
+
+    var body: some View {
+        // The most severe comes first.
+        if let first = warnings.first {
+            Button(action: open) { look(first, others: warnings.dropFirst().map(\.title)) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the Warnings tab")
+        }
+    }
+
+    @ViewBuilder
+    private func look(_ first: WeatherWarning, others: [String]) -> some View {
+        let padding: CGFloat = card.compact ? 10 : 16
+        let count = others.isEmpty ? "" : "+\(others.count)"
+        Group {
+            switch card.style {
+            case .redCard:
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(first.title).font(.system(.headline, design: .rounded, weight: .heavy))
+                        if !card.compact, !others.isEmpty {
+                            Text("+\(others.count) other alert\(others.count == 1 ? "" : "s")").font(.subheadline)
+                        }
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").fontWeight(.bold)
+                }
+                .foregroundStyle(.white).padding(padding)
+                .background(Self.red, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            case .justified:
+                HStack {
+                    Label(first.title, systemImage: "exclamationmark.triangle.fill")
+                    Spacer()
+                    Text("\(count) ›")
+                }
+                .font(.system(.headline, design: .rounded)).foregroundStyle(Self.red).padding(padding)
+                .background(Palette.foam, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            case .centred:
+                Text(others.isEmpty ? first.title : "\(first.title)  |  \(count)")
+                    .font(.system(.headline, design: .rounded)).foregroundStyle(Self.red)
+                    .frame(maxWidth: .infinity).padding(padding)
+                    .background(Palette.foam, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            default:
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(first.title, systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(.headline, design: .rounded, weight: .heavy)).foregroundStyle(Self.red)
+                    let note = [first.expires.map(expiry), others.isEmpty ? nil : "Also: \(others.joined(separator: ", "))."]
+                        .compactMap { $0 }.joined(separator: " ")
+                    if !card.compact, !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(Palette.ink) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(padding)
+                .background(Palette.foam, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+        }
+        .multilineTextAlignment(.leading)
+    }
+
+    private func expiry(_ date: Date) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        let minutes = Int(date.timeIntervalSinceNow / 60)
+        let left = minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
+        let day = Calendar.current.isDateInToday(date) ? "today"
+            : date.formatted(.dateTime.weekday(.wide))
+        return "Expires at \(time) \(day) (\(left))."
+    }
+}

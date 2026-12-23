@@ -14,7 +14,7 @@ struct RootView: View {
                 WelcomeView(isSearching: $isSearching)
             } else {
                 TabView(selection: $tab) {
-                    TodayView(isSearching: $isSearching)
+                    TodayView(isSearching: $isSearching) { tab = .warnings }
                         .tabItem { Label("Today", systemImage: "house") }.tag(Tab.today)
                     DaysView()
                         .tabItem { Label("Ten days", systemImage: "calendar") }.tag(Tab.days)
