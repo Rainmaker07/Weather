@@ -3,6 +3,7 @@ import SwiftUI
 struct TodayView: View {
     @Environment(WeatherStore.self) private var store
     @Environment(CardStore.self) private var layout
+    @Environment(RecordStore.self) private var records
     @Binding var isSearching: Bool
     var openWarnings: () -> Void = {}
     @State private var editing: CardKind?
@@ -29,7 +30,15 @@ struct TodayView: View {
             }
             .padding(.horizontal, 16).padding(.bottom, 24)
         }
-        .refreshable { await Task { await store.refresh() }.value }
+        .refreshable {
+            await Task {
+                await store.refresh()
+                await loadRecords()
+            }.value
+        }
+        // Again when the place or the set of cards changes, and after each new forecast.
+        .task(id: RecordsNeeded(place: store.place, kinds: layout.cards.map(\.kind),
+                                fetchedAt: store.forecast?.fetchedAt)) { await loadRecords() }
         .background(LinearGradient(colors: Palette.sky(store.forecast?.current), startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         .sheet(isPresented: $isArranging) { CardListView() }
         .sheet(item: $editing) { kind in
@@ -38,6 +47,16 @@ struct TodayView: View {
                     .toolbar { Button("Done") { editing = nil } }
             }
         }
+    }
+
+    private struct RecordsNeeded: Equatable {
+        var place: Place?
+        var kinds: [CardKind]
+        var fetchedAt: Date?
+    }
+
+    private func loadRecords() async {
+        if let place = store.place { await records.load(for: place, kinds: layout.cards.map(\.kind)) }
     }
 
     private var activeWarnings: [WeatherWarning] {
@@ -63,7 +82,7 @@ struct TodayView: View {
         ForEach(layout.cards) { card in
             if card.kind == .alerts {
                 AlertsCard(card: card, warnings: activeWarnings, open: openWarnings)
-            } else {
+            } else if card.kind != .tides || records.tides != .absent {  // Tides only near the coast.
                 CardView(card: card, forecast: forecast, edit: { editing = card.kind }) { value in
                     if let i = layout.cards.firstIndex(where: { $0.kind == card.kind }) { layout.cards[i].picked = value }
                 }

@@ -48,6 +48,34 @@ struct CardSettingsView: View {
                 Toggle("Compact", isOn: card.compact)
             }
             options(card, value)
+            if kind == .activities {
+                Section {
+                    ForEach(value.activities) { choice in
+                        NavigationLink {
+                            ActivitySettingsView(choice: activity(card, choice))
+                        } label: {
+                            Label(choice.activity.title, systemImage: choice.activity.icon)
+                        }
+                    }
+                    .onMove { card.wrappedValue.activities.move(fromOffsets: $0, toOffset: $1) }
+                    .onDelete { card.wrappedValue.activities.remove(atOffsets: $0) }
+                } header: {
+                    HStack {
+                        Text("Activities")
+                        Spacer()
+                        EditButton()
+                    }
+                } footer: {
+                    Text("Tap one to set how fussy to be. The times are a rough guide.")
+                }
+                Section("Add") {
+                    ForEach(Activity.allCases.filter { item in !value.activities.contains { $0.activity == item } }) { item in
+                        Button { card.wrappedValue.activities.append(ActivityChoice(activity: item)) } label: {
+                            Label(item.title, systemImage: "plus.circle.fill")
+                        }
+                    }
+                }
+            }
             if kind == .dataGrid {
                 Section("Shown") {
                     ForEach(value.points) { Text($0.title) }
@@ -127,6 +155,16 @@ struct CardSettingsView: View {
         default:
             EmptyView()
         }
+    }
+
+    /// Looked up by name, so it stays right when the list is reordered.
+    private func activity(_ card: Binding<CardSettings>, _ choice: ActivityChoice) -> Binding<ActivityChoice> {
+        Binding(get: { card.wrappedValue.activities.first { $0.activity == choice.activity } ?? choice },
+                set: { new in
+            if let i = card.wrappedValue.activities.firstIndex(where: { $0.activity == choice.activity }) {
+                card.wrappedValue.activities[i] = new
+            }
+        })
     }
 
     /// A switch that adds an item to a list or takes it out.

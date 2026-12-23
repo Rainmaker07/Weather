@@ -2,6 +2,7 @@ import SwiftUI
 
 /// One card: a title and, below it, the chosen look. `edit` is nil in the settings preview.
 struct CardView: View {
+    @Environment(WeatherStore.self) private var store
     var card: CardSettings
     var forecast: Forecast
     var edit: (() -> Void)?
@@ -34,6 +35,14 @@ struct CardView: View {
         case (.airQuality, _): AirQualityCard(forecast: forecast, compact: card.compact)
         case (.pollen, _): PollenCard(forecast: forecast, compact: card.compact)
         case (.alerts, _): EmptyView()  // Drawn by AlertsCard, which has no panel.
+        case (.tides, _): TidesCard(forecast: forecast, compact: card.compact)
+        case (.history, _): HistoryCard(compact: card.compact)
+        case (.monthly, _): MonthlyCard(forecast: forecast, card: card)
+        case (.sun, _): if let place = store.place { SunCard(forecast: forecast, place: place, compact: card.compact) }
+        case (.moon, _): if let place = store.place { MoonCard(forecast: forecast, place: place, compact: card.compact) }
+        case (.activities, _): if let place = store.place { ActivitiesCard(forecast: forecast, place: place, card: card) }
+        case (.photography, _): if let place = store.place { PhotographyCard(forecast: forecast, place: place, compact: card.compact) }
+        case (.stargazing, _): if let place = store.place { StargazingCard(forecast: forecast, place: place, compact: card.compact) }
         case (.dataGrid, _): DataGridCard(forecast: forecast, card: card)
         case (.temperature, .details): TemperatureDetails(forecast: forecast, card: card)
         case (.precipitation, .details): PrecipitationDetails(forecast: forecast, card: card)

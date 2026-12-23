@@ -6,6 +6,9 @@ struct Sample {
     var place: Place
     var forecast: Forecast
     var warnings: [WeatherWarning]
+    var tides = Tides(levels: [])
+    var history: [DayRecord] = []
+    var climate: Climate?
 
     static func hamburg(now: Date = .now) -> Sample {
         let zone = TimeZone(identifier: "Europe/Berlin")!
@@ -47,7 +50,7 @@ struct Sample {
                                                uv: 4, pressure: 1012, cloudCover: 62, visibility: 21_000),
                                 hours: hours, days: days, airQualityIndex: 34)
         forecast.pollen = Pollen(tree: 40, grass: 2, weed: 0)
-        return Sample(
+        var sample = Sample(
             place: Place(name: "Hamburg", detail: "Germany", latitude: 53.55, longitude: 9.99),
             forecast: forecast,
             warnings: [WeatherWarning(id: "1", title: "Wind gusts",
@@ -57,6 +60,19 @@ struct Sample {
                        WeatherWarning(id: "2", title: "Frost", text: "Temperatures may fall below freezing.",
                                       instruction: nil, level: 1, onset: hour,
                                       expires: hour.addingTimeInterval(12 * 3600))])
+        sample.tides = Tides(levels: (-24..<72).map { i in
+            Tides.Level(date: hour.addingTimeInterval(Double(i) * 3600), height: 1.4 * sin(Double(i) / 12.42 * 2 * .pi))
+        })
+        sample.history = (-30...0).map { i in
+            let high = 9 + 5 * sin(Double(i) / 5) - Double(i) / 6
+            return DayRecord(date: calendar.date(byAdding: .day, value: i, to: today)!, low: high - 5, high: high)
+        }
+        let highs: [Double] = [4, 5, 9, 14, 18, 21, 23, 23, 19, 13, 8, 5]
+        let dates = (1...12).map { String(format: "2025-%02d-15", $0) }
+        sample.climate = Climate(dates: dates, highs: highs, lows: highs.map { $0 - 6 },
+                                 rain: [2.2, 1.9, 1.8, 1.4, 1.8, 2.4, 2.7, 2.6, 2.1, 2.0, 2.1, 2.5],
+                                 firstYear: 2016, lastYear: 2025)
+        return sample
     }
 }
 #endif

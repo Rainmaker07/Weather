@@ -144,6 +144,61 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(CardSettings(.hourly).style, .horizontalStack)
     }
 
+    /// Known moments: the solar eclipse of 8 April 2024 and the lunar eclipse of 14 March 2025.
+    func testSunAndMoon() {
+        let formatter = ISO8601DateFormatter()
+        func date(_ text: String) -> Date { formatter.date(from: text)! }
+        let new = Sky.nextPhase(0, after: date("2024-04-01T00:00:00Z"))
+        XCTAssertEqual(new.timeIntervalSince(date("2024-04-08T18:21:00Z")), 0, accuracy: 2 * 3600)
+        let full = Sky.nextPhase(180, after: date("2025-03-01T00:00:00Z"))
+        XCTAssertEqual(full.timeIntervalSince(date("2025-03-14T06:55:00Z")), 0, accuracy: 2 * 3600)
+        XCTAssertGreaterThan(Sky.illumination(full), 0.99)
+
+        // Berlin at midsummer: up about 04:43 and down about 21:33 local time.
+        let day = Sky.sunDay(from: date("2024-06-19T22:00:00Z"), lat: 52.52, lon: 13.41)
+        XCTAssertEqual(day.sunrise!.timeIntervalSince(date("2024-06-20T02:43:00Z")), 0, accuracy: 240)
+        XCTAssertEqual(day.sunset!.timeIntervalSince(date("2024-06-20T19:33:00Z")), 0, accuracy: 240)
+        XCTAssertLessThan(day.morningBlue!.end, day.morningGolden!.end)
+    }
+
+    func testTideTurns() {
+        let tides = Tides(levels: (0..<30).map {
+            .init(date: t0.addingTimeInterval(Double($0) * 3600), height: sin(Double($0) / 12 * 2 * .pi))
+        })
+        XCTAssertEqual(tides.turns.map(\.isHigh), [true, false, true, false, true])
+        XCTAssertEqual(tides.turns[0].date.timeIntervalSince(t0), 3 * 3600, accuracy: 60)
+        XCTAssertEqual(tides.turns[0].height, 1, accuracy: 0.01)
+        XCTAssertEqual(tides.now(t0.addingTimeInterval(1800))?.rising, true)
+    }
+
+    func testClimateAverages() {
+        let dates = (1...12).flatMap { m in [String(format: "2024-%02d-01", m), String(format: "2025-%02d-01", m)] }
+        let highs: [Double?] = (0..<24).map { $0 % 2 == 0 ? 10 : 14 }
+        let climate = Climate(dates: dates, highs: highs, lows: highs, rain: Array(repeating: 2, count: 24),
+                              firstYear: 2024, lastYear: 2025)
+        XCTAssertEqual(climate?.months[0].high, 12)
+        XCTAssertEqual(climate?.months[0].rain ?? 0, 62, accuracy: 0.001)
+        XCTAssertNil(Climate(dates: ["2024-01-01"], highs: [1], lows: [0], rain: [0], firstYear: 2024, lastYear: 2024))
+    }
+
+    func testActivityScores() {
+        var mild = hour(0)
+        mild.feelsLike = 15
+        mild.windSpeed = 10
+        var wet = mild
+        wet.precipitation = 3
+        wet.probability = 90
+        let walk = ActivityChoice(activity: .walking)
+        // t0 is early afternoon in Germany, so the sun is up.
+        func score(_ hour: Forecast.Hour) -> Double {
+            ActivityRules.score(walk, hour: hour, localHour: 14, airQuality: nil, lat: 52.5, lon: 13.4)
+        }
+        XCTAssertEqual(score(mild), 1)
+        XCTAssertLessThan(score(wet), 0.45)
+        XCTAssertEqual(ActivityRules.best([0.2, 0.9, 0.9, 0.3, 0.9]), 1...2)
+        XCTAssertNil(ActivityRules.best([0.1, 0.2]))
+    }
+
     /// Talks to the real services, so a changed format is noticed. Only in the test job.
     func testLiveServices() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["LIVE"] == "1", "LIVE is not set")
@@ -171,6 +226,15 @@ final class WeatherTests: XCTestCase {
             XCTAssertNotNil(forecast.upcomingHours().first.flatMap { data.hours[$0.start]?.temperature }, source.name)
             XCTAssertNotNil(data.days[forecast.upcomingDays()[1].date]?.high, source.name)
         }
+        let inland = try await OpenMeteo.tides(for: place)
+        XCTAssertNil(inland, "Berlin is not on the coast")
+        let cuxhaven = Place(name: "Cuxhaven", detail: "", latitude: 53.87, longitude: 8.70)
+        let coast = try await OpenMeteo.tides(for: cuxhaven)
+        XCTAssertGreaterThan(coast?.turns.count ?? 0, 6)
+        let history = try await OpenMeteo.history(for: place)
+        XCTAssertEqual(history.count, 31)
+        let climate = try await OpenMeteo.climate(for: place, firstYear: 2016, lastYear: 2025)
+        XCTAssertGreaterThan(climate.months[6].high, climate.months[0].high + 10)
         let air = try await OpenMeteo.air(for: place)
         XCTAssertNotNil(air.index)
         guard case .loaded = try await BrightSky.warnings(for: place) else { return XCTFail("No answer for Berlin") }

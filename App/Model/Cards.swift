@@ -3,7 +3,7 @@ import Observation
 
 /// The cards that can be put on the Today screen.
 enum CardKind: String, Codable, CaseIterable, Identifiable {
-    case alerts, temperature, hourly, daily, precipitation, wind, uv, humidity, pressure, cloudCover, visibility, airQuality, pollen, dataGrid
+    case alerts, temperature, hourly, daily, precipitation, wind, uv, humidity, pressure, cloudCover, visibility, airQuality, pollen, sun, moon, tides, monthly, history, activities, photography, stargazing, dataGrid
 
     var id: String { rawValue }
 
@@ -23,6 +23,14 @@ enum CardKind: String, Codable, CaseIterable, Identifiable {
         case .cloudCover: "Cloud cover"
         case .visibility: "Visibility"
         case .dataGrid: "Data points"
+        case .sun: "Sun"
+        case .moon: "Moon"
+        case .tides: "Tides"
+        case .monthly: "Monthly averages"
+        case .history: "30-day history"
+        case .activities: "Best time for activities"
+        case .photography: "Photography"
+        case .stargazing: "Stargazing"
         }
     }
 
@@ -42,6 +50,14 @@ enum CardKind: String, Codable, CaseIterable, Identifiable {
         case .cloudCover: "cloud.fill"
         case .visibility: "eye.fill"
         case .dataGrid: "square.grid.2x2.fill"
+        case .sun: "sunrise.fill"
+        case .moon: "moon.fill"
+        case .tides: "water.waves"
+        case .monthly: "chart.bar.fill"
+        case .history: "chart.line.uptrend.xyaxis"
+        case .activities: "figure.run"
+        case .photography: "camera.fill"
+        case .stargazing: "sparkles"
         }
     }
 
@@ -52,7 +68,8 @@ enum CardKind: String, Codable, CaseIterable, Identifiable {
         case .hourly: [.horizontalStack, .horizontalChart, .verticalChart, .verticalStack]
         case .daily: [.verticalChart, .horizontalChart, .horizontalStack, .verticalStack]
         case .alerts: [.systemCard, .redCard, .justified, .centred]
-        case .airQuality, .pollen, .dataGrid: []
+        case .monthly: [.verticalChart, .horizontalChart]
+        case .airQuality, .pollen, .dataGrid, .sun, .moon, .tides, .history, .activities, .photography, .stargazing: []
         }
     }
 }
@@ -121,6 +138,8 @@ struct CardSettings: Codable, Equatable, Identifiable {
     var showDates = false
     var dayCount = 7
 
+    var activities = ActivityChoice.standard
+
     var id: CardKind { kind }
 
     init(_ kind: CardKind) {
@@ -142,6 +161,7 @@ struct CardSettings: Codable, Equatable, Identifiable {
         read(.hourValues, &hourValues); read(.showValuePicker, &showValuePicker); read(.picked, &picked)
         read(.showConditionText, &showConditionText); read(.showSun, &showSun); read(.hourCount, &hourCount)
         read(.dayFeels, &dayFeels); read(.dayValues, &dayValues); read(.showDates, &showDates); read(.dayCount, &dayCount)
+        read(.activities, &activities)
         // A look saved before this card offered a choice.
         if !kind.styles.isEmpty, !kind.styles.contains(style) { style = kind.styles[0] }
     }
