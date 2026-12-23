@@ -66,10 +66,12 @@ struct TodayView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 20) {
                 ForEach(forecast.upcomingHours(from: now)) { hour in
+                    // "Now" shows the current reading, so it always agrees with the top of the screen.
+                    let isNow = hour.start <= now
                     VStack(spacing: 6) {
-                        Text(hour.start <= now ? "Now" : forecast.clock(hour.start)).font(.subheadline)
-                        WeatherSymbol(code: hour.code, isDay: hour.isDay).font(.title2).frame(height: 30)
-                        Text(hour.temperature.degrees).font(.system(.headline, design: .rounded))
+                        Text(isNow ? "Now" : forecast.clock(hour.start)).font(.subheadline)
+                        WeatherSymbol(code: isNow ? current.code : hour.code, isDay: isNow ? current.isDay : hour.isDay).font(.title2).frame(height: 30)
+                        Text((isNow ? current.temperature : hour.temperature).degrees).font(.system(.headline, design: .rounded))
                         Text("\(hour.probability)%").font(.footnote).foregroundStyle(Palette.mint)
                             .accessibilityLabel("\(hour.probability) percent chance of rain or snow")
                     }

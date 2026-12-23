@@ -7,6 +7,7 @@ struct SettingsView: View {
         @Bindable var store = store
         NavigationStack {
             Form {
+                Group {
                 Section {
                     Picker("Use for everything", selection: $store.choices.everything) {
                         if store.choices.everything == nil { Text("Mixed").tag(WeatherSource?.none) }
@@ -29,8 +30,12 @@ struct SettingsView: View {
                     LabeledContent("UV, sunrise, sunset", value: "Open-Meteo")
                     LabeledContent("Warnings", value: "DWD")
                 }
+                }
+                .listRowBackground(Palette.deep)
             }
-            .pickerStyle(.navigationLink)
+            .pickerStyle(.menu)  // A pushed list would not have the app's background.
+            .scrollContentBackground(.hidden)
+            .background(Palette.ink.ignoresSafeArea())
             .navigationTitle("Settings")
         }
         .foregroundStyle(.primary)
