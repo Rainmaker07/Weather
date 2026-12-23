@@ -2,12 +2,29 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(WeatherStore.self) private var store
+    /// Opened straight away for the build's screenshot.
+    @State private var showsIcons: Bool = {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("--app-icons")
+        #else
+        false
+        #endif
+    }()
 
     var body: some View {
         @Bindable var store = store
         NavigationStack {
             Form {
                 Group {
+                Section {
+                    Button { showsIcons = true } label: {
+                        HStack {
+                            Text("App icon")
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(Palette.muted)
+                        }
+                    }
+                }
                 Section {
                     Picker("Use for everything", selection: $store.choices.everything) {
                         if store.choices.everything == nil { Text("Mixed").tag(WeatherSource?.none) }
@@ -35,6 +52,7 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(Palette.ink.ignoresSafeArea())
             .navigationTitle("Settings")
+            .navigationDestination(isPresented: $showsIcons) { AppIconView() }
         }
         .foregroundStyle(.primary)
     }

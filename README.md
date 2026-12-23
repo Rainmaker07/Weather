@@ -1,4 +1,4 @@
-# Weathervane
+# Petrichor
 
 A private weather app for iPhone (iOS 17 and later), made for Germany.
 
@@ -12,4 +12,4 @@ Forecasts, air quality and place search come from [Open-Meteo](https://open-mete
 
 GitHub Actions tests every push and uploads `main` to TestFlight. See [docs/testflight.md](docs/testflight.md).
 
-On a Mac: `brew install xcodegen && xcodegen generate && open Weathervane.xcodeproj`
+On a Mac: `brew install xcodegen && xcodegen generate && open Weathervane.xcodeproj` (the project keeps its first name; the app shows as Petrichor)

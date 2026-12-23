@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import Weathervane
 
@@ -11,6 +12,16 @@ final class WeatherTests: XCTestCase {
 
     private func summary(_ hours: [Forecast.Hour], now: Date? = nil) -> String {
         RainSummary.text(hours: hours, now: now ?? t0) { "h\(Int($0.timeIntervalSince(self.t0) / 3600))" }
+    }
+
+    /// Every icon in the picker must be in the built app, or choosing it would fail.
+    func testAppIconsAreBuiltIn() {
+        let icons = Bundle.main.infoDictionary?["CFBundleIcons"] as? [String: Any]
+        let alternates = icons?["CFBundleAlternateIcons"] as? [String: Any] ?? [:]
+        XCTAssertEqual(Set(alternates.keys), Set(AppIconChoice.allCases.compactMap(\.alternateName)))
+        for icon in AppIconChoice.allCases {
+            XCTAssertNotNil(UIImage(named: "Preview" + icon.rawValue), icon.name)
+        }
     }
 
     func testRainSummary() {

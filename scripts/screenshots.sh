@@ -11,6 +11,7 @@ shot() {  # name, then launch arguments
   xcrun simctl io "$1" screenshot "build/screenshots/$name.png"
 }
 for tab in today days warnings settings; do shot "$1" "$tab" --tab "$tab"; done
+shot "$1" app-icons --tab settings --app-icons
 for style in details chart icons compact; do
   shot "$1" "$style-1" --cards "$style:temperature,precipitation,wind"
   shot "$1" "$style-2" --cards "$style:uv,humidity,pressure"
