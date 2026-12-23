@@ -48,8 +48,10 @@ struct TodayView: View {
         .accessibilityElement(children: .combine)
 
         VStack(spacing: 6) {
-            Weathervane(windDirection: current.windDirection, windSpeed: current.windSpeed)
-                .foregroundStyle(Palette.deep).frame(width: 220)
+            // Hidden from VoiceOver: the header above already names the condition.
+            WeatherSymbol(code: current.code, isDay: current.isDay)
+                .font(.system(size: 150)).frame(height: 200)
+                .accessibilityHidden(true)
             Text("\(Conditions.compass(current.windDirection)) \(Int(current.windSpeed.rounded())) km/h, gusts \(Int(current.windGusts.rounded()))")
                 .font(.system(.headline, design: .rounded))
         }

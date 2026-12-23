@@ -44,8 +44,8 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 16) {
             Spacer()
-            Weathervane(windDirection: 270, windSpeed: 0).foregroundStyle(Palette.mint)
-                .frame(width: 220).accessibilityHidden(true)
+            Image(systemName: "cloud.sun.fill").symbolRenderingMode(.multicolor)
+                .font(.system(size: 130)).accessibilityHidden(true)
             Text("Where should I look?").font(.system(.largeTitle, design: .rounded, weight: .heavy))
                 .multilineTextAlignment(.center)
             if let problem = store.problem { Text(problem).multilineTextAlignment(.center) }
