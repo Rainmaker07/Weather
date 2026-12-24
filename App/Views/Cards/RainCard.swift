@@ -34,8 +34,8 @@ struct RainCard: View {
                         .sheet(isPresented: $isLarge) { large(radar, place) }
                 } else {
                     // "In 10 min" has to count down while the app is open.
-                    TimelineView(.everyMinute) { time in
-                        VStack(alignment: .leading, spacing: 8) { content(radar.nextHour(from: time.date)) }
+                    TimelineView(.everyMinute) { _ in
+                        VStack(alignment: .leading, spacing: 8) { content(radar.nextHour()) }
                     }
                 }
                 Link("Radar: Deutscher Wetterdienst, via Bright Sky", destination: URL(string: "https://brightsky.dev/")!)
