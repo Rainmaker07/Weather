@@ -7,6 +7,7 @@ struct TodayView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Binding var isSearching: Bool
     var openWarnings: () -> Void = {}
+    @AppStorage(BackdropStyle.key) private var background = BackdropStyle.sky
     @State private var editing: CardKind?
     @State private var isArranging = false
 
@@ -30,6 +31,7 @@ struct TodayView: View {
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 24)
+            .environment(\.cardColor, background == .plain || store.forecast == nil ? Palette.deep : Palette.glass)
         }
         .refreshable {
             await Task {
@@ -43,7 +45,7 @@ struct TodayView: View {
         // Again when the place or the set of cards changes, and after each new forecast.
         .task(id: RecordsNeeded(place: store.place, kinds: layout.cards.map(\.kind),
                                 fetchedAt: store.forecast?.fetchedAt)) { await loadRecords() }
-        .background(LinearGradient(colors: Palette.sky(store.forecast?.current), startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .background(Backdrop(style: background, current: store.forecast?.current).ignoresSafeArea())
         .sheet(isPresented: $isArranging) { CardListView() }
         .sheet(item: $editing) { kind in
             NavigationStack {
@@ -118,56 +120,54 @@ struct TodayView: View {
             }
         }
 
-        Button { isArranging = true } label: {
-            Label("Edit cards", systemImage: "square.stack").frame(maxWidth: .infinity, minHeight: 32)
+        if background == .plain {
+            footer(forecast)
+        } else {
+            footer(forecast).panel()  // Small print is hard to read on a picture.
         }
-        .buttonStyle(.bordered)
+    }
 
-        VStack(spacing: 4) {
-            if forecast.usesAppleWeather == true { AppleWeatherCredit() }
-            Text("Updated \(forecast.fetchedAt.formatted(date: .abbreviated, time: .shortened))")
-            Link("Forecast and air quality: Open-Meteo (CC BY 4.0)", destination: URL(string: "https://open-meteo.com/")!)
-                .underline()
-            if forecast.usesDWDStations == true {
-                Link("Station data: Deutscher Wetterdienst, via Bright Sky", destination: URL(string: "https://brightsky.dev/")!)
+    private func footer(_ forecast: Forecast) -> some View {
+        VStack(spacing: 12) {
+            Button { isArranging = true } label: {
+                Label("Edit cards", systemImage: "square.stack").frame(maxWidth: .infinity, minHeight: 32)
+            }
+            .buttonStyle(.bordered)
+
+            VStack(spacing: 4) {
+                if forecast.usesAppleWeather == true { AppleWeatherCredit() }
+                Text("Updated \(forecast.fetchedAt.formatted(date: .abbreviated, time: .shortened))")
+                Link("Forecast and air quality: Open-Meteo (CC BY 4.0)", destination: URL(string: "https://open-meteo.com/")!)
                     .underline()
+                if forecast.usesDWDStations == true {
+                    Link("Station data: Deutscher Wetterdienst, via Bright Sky", destination: URL(string: "https://brightsky.dev/")!)
+                        .underline()
+                }
+                ForEach(notes(forecast), id: \.self) { note in
+                    Text(note).font(.caption2).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                }
             }
-            ForEach(notes(forecast), id: \.self) { note in
-                Text(note).font(.caption2).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-            }
+            .font(.footnote).padding(.top, 4)
         }
-        .font(.footnote).padding(.top, 4)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
     private func hero(_ forecast: Forecast) -> some View {
-        let now = Date.now
         let current = forecast.current
-        let today = forecast.upcomingDays(from: now).first
-
-        HStack(alignment: .center, spacing: 14) {
-            Text(current.temperature.degrees).font(.system(size: 104, weight: .heavy, design: .rounded))
-                .lineLimit(1).minimumScaleFactor(0.5)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Conditions.text(current.code)).font(.system(.title3, design: .rounded, weight: .bold))
-                Text("Feels like \(current.feelsLike.degrees)")
-                if let today { Text("High \(today.high.degrees), low \(today.low.degrees)") }
-            }
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-
-        VStack(spacing: 6) {
+        let isPlain = background == .plain
+        CurrentWeather(current: current)
+        if isPlain {
             // Hidden from VoiceOver: the header above already names the condition.
             WeatherSymbol(code: current.code, isDay: current.isDay)
                 .font(.system(size: 150)).frame(height: 200)
                 .accessibilityHidden(true)
-            Text("\(Conditions.compass(current.windDirection)) \(Int(current.windSpeed.rounded())) km/h, gusts \(Int(current.windGusts.rounded()))")
-                .font(.system(.headline, design: .rounded))
+        } else {
+            Color.clear.frame(height: 190)  // Room to see the weather itself.
         }
 
-        Text(RainSummary.text(hours: forecast.hours, now: now, clock: forecast.clock))
-            .font(.system(.title3, design: .rounded, weight: .bold)).foregroundStyle(Palette.ink)
-            .panel(Palette.foam)
+        Text(RainSummary.text(hours: forecast.hours, now: .now, clock: forecast.clock))
+            .font(.system(.title3, design: .rounded, weight: .bold)).foregroundStyle(isPlain ? Palette.ink : Palette.foam)
+            .panel(isPlain ? Palette.foam : nil)
     }
 }

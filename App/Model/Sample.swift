@@ -35,6 +35,9 @@ struct Sample {
             hour.visibility = 18_000 + 9_000 * sin(t / 4)
             return hour
         }
+        // For screenshots of other weather: -sampleCode 61 -sampleNight YES
+        let code = UserDefaults.standard.object(forKey: "sampleCode") == nil ? 3 : UserDefaults.standard.integer(forKey: "sampleCode")
+        let isNight = UserDefaults.standard.bool(forKey: "sampleNight")
         let rows: [(Int, Double, Double, Int)] = [
             (61, 4, 9, 90), (61, 5, 8, 80), (3, 3, 7, 30), (2, 1, 5, 10), (0, -2, 3, 0),
             (73, -3, 1, 60), (71, -1, 2, 70), (3, 1, 4, 30), (63, 3, 7, 80), (61, 4, 8, 70),
@@ -46,7 +49,7 @@ struct Sample {
                                 sunset: date.addingTimeInterval(16.05 * 3600), uvIndex: 0.6)
         }
         var forecast = Forecast(fetchedAt: now, timeZoneID: zone.identifier,
-                                current: .init(temperature: 9, feelsLike: 5, humidity: 82, code: 3, isDay: true,
+                                current: .init(temperature: 9, feelsLike: 5, humidity: 82, code: code, isDay: !isNight,
                                                windSpeed: 32, windDirection: 270, windGusts: 51,
                                                uv: 4, pressure: 1012, cloudCover: 62, visibility: 21_000),
                                 hours: hours, days: days, airQualityIndex: 34)

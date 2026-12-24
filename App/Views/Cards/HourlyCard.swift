@@ -63,7 +63,7 @@ struct HourlyCard: View {
                             Button(value.title) { pick?(value) }
                                 .font(.footnote.weight(.semibold))
                                 .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(value == card.picked ? Palette.panel : .clear, in: Capsule())
+                                .background(value == card.picked ? Palette.track : .clear, in: Capsule())
                                 .buttonStyle(.plain)
                         }
                     }
@@ -151,7 +151,7 @@ struct HourlyCard: View {
         return VStack(spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { i, entry in
                 HStack(spacing: 8) {
-                    Capsule().fill(Palette.panel).frame(width: 4)
+                    Capsule().fill(Palette.track).frame(width: 4)
                     Text(entry.label).font(.footnote).frame(width: 62, alignment: .leading)
                     symbol(entry).frame(width: 26)
                     if card.showConditionText, !card.compact {
@@ -201,7 +201,7 @@ struct HourlyCard: View {
                 }
                 .frame(minHeight: card.compact ? 26 : 36)
                 .accessibilityElement(children: .combine)
-                if entry.id != entries.last?.id { Divider().overlay(Palette.panel) }
+                if entry.id != entries.last?.id { Divider().overlay(Palette.track) }
             }
         }
     }

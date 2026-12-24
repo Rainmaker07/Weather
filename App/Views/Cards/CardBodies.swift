@@ -127,7 +127,7 @@ private struct Compass: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Palette.panel, lineWidth: 6)
+            Circle().stroke(Palette.track, lineWidth: 6)
             ForEach(Array(["N", "E", "S", "W"].enumerated()), id: \.offset) { i, name in
                 Text(name).font(.caption2.bold()).foregroundStyle(Palette.muted)
                     .rotationEffect(.degrees(Double(i) * -90))  // Keeps the letter upright.
@@ -220,7 +220,7 @@ private struct Dial: View {
         let filled = 0.75 * min(max(position, 0), 1)
         ZStack {
             Circle().trim(from: 0, to: 0.75)
-                .stroke(Palette.panel, style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(135))
+                .stroke(Palette.track, style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(135))
             Circle().trim(from: max(filled - 0.02, 0), to: filled + 0.02)
                 .stroke(Palette.mint, style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(135))
             HStack(spacing: 24) { Text("Low"); Text("High") }.font(.caption2).offset(y: 42)

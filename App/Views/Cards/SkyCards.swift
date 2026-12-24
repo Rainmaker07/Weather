@@ -111,7 +111,7 @@ struct SunArc: View {
                     path.move(to: CGPoint(x: 0, y: height))
                     path.addLine(to: CGPoint(x: width, y: height))
                 }
-                .stroke(Palette.panel, lineWidth: 2)
+                .stroke(Palette.track, lineWidth: 2)
                 if let fraction {
                     Image(systemName: "sun.max.fill").foregroundStyle(.yellow).font(.title2)
                         .position(position(fraction, width: width, height: height))

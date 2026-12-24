@@ -192,7 +192,7 @@ struct CardChart: View {
         Chart(content: content)
             .chartXAxis {
                 AxisMarks(values: .stride(by: .hour, count: 6)) { value in
-                    AxisGridLine().foregroundStyle(Palette.panel)
+                    AxisGridLine().foregroundStyle(Palette.track)
                     if let date = value.as(Date.self) {
                         AxisValueLabel { Text(forecast.clock(date)).foregroundStyle(Palette.muted) }
                     }
@@ -200,7 +200,7 @@ struct CardChart: View {
             }
             .chartYAxis {
                 AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                    AxisGridLine().foregroundStyle(Palette.panel)
+                    AxisGridLine().foregroundStyle(Palette.track)
                     AxisValueLabel().foregroundStyle(Palette.muted)
                 }
             }

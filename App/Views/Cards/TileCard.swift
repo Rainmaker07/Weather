@@ -5,6 +5,7 @@ import SwiftUI
 struct TileCard: View {
     @Environment(WeatherStore.self) private var store
     @Environment(RecordStore.self) private var records
+    @Environment(\.cardColor) private var cardColor
     var card: CardSettings
     var forecast: Forecast
     var edit: (() -> Void)?
@@ -29,7 +30,7 @@ struct TileCard: View {
         .padding(14)
         // Fills the row, so two tiles side by side are the same height.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Palette.deep, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(cardColor, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private var title: String {
@@ -187,7 +188,7 @@ struct TileCard: View {
                         ForEach(1...5, id: \.self) { dot in
                             Circle()
                                 .fill(dot <= row.level.rawValue ? AirQualityCard.colors[min(row.level.rawValue, 5)]
-                                                                : Palette.panel)
+                                                                : Palette.track)
                                 .frame(width: 10, height: 10)
                         }
                     }

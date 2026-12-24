@@ -54,7 +54,7 @@ struct DailyCard: View {
                 row(entry)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(spoken(entry))
-                if entry.id != entries.last?.id { Divider().overlay(Palette.panel) }
+                if entry.id != entries.last?.id { Divider().overlay(Palette.track) }
             }
         }
     }
@@ -71,7 +71,7 @@ struct DailyCard: View {
                 Text(entry.low.degrees).foregroundStyle(Palette.muted).frame(width: 36, alignment: .trailing)
                 GeometryReader { box in
                     let unit = box.size.width / (high - low)
-                    Capsule().fill(Palette.panel)
+                    Capsule().fill(Palette.track)
                     if card.showLine {
                         Capsule().fill(LinearGradient(colors: [Palette.warmth(entry.low), Palette.warmth(entry.high)],
                                                       startPoint: .leading, endPoint: .trailing))

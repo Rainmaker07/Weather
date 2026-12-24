@@ -210,7 +210,7 @@ struct MonthlyCard: View {
                     Text(month.low.degrees).font(.footnote).foregroundStyle(Palette.muted)
                         .frame(width: 32, alignment: .trailing)
                     GeometryReader { area in
-                        Capsule().fill(Palette.panel)
+                        Capsule().fill(Palette.track)
                         Capsule()
                             .fill(LinearGradient(colors: [Palette.warmth(month.low), Palette.warmth(month.high)],
                                                  startPoint: .leading, endPoint: .trailing))

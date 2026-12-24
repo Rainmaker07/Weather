@@ -12,6 +12,20 @@ shot() {  # name, then launch arguments
 }
 for tab in today days warnings settings; do shot "$1" "$tab" --tab "$tab"; done
 shot "$1" app-icons --tab settings --app-icons
+shot "$1" backgrounds --tab settings --backgrounds
+shot "$1" bg-plain -background plain
+shot "$1" bg-sky-rain -background sky -sampleCode 63
+shot "$1" bg-sky-clear -background sky -sampleCode 0
+shot "$1" bg-sky-storm -background sky -sampleCode 95 -still YES
+shot "$1" bg-sky-snow-night -background sky -sampleCode 73 -sampleNight YES
+shot "$1" bg-hills-rain -background hills -sampleCode 65
+shot "$1" bg-hills-clear-night -background hills -sampleCode 0 -sampleNight YES
+shot "$1" bg-window-rain -background window -sampleCode 63
+shot "$1" bg-window-snow -background window -sampleCode 75
+shot "$1" bg-window-fog -background window -sampleCode 45
+shot "$1" bg-lines-rain -background lines -sampleCode 63
+shot "$1" bg-lines-storm -background lines -sampleCode 96
+shot "$1" bg-lines-snow -background lines -sampleCode 73
 for style in details chart icons compact; do
   shot "$1" "$style-1" --cards "$style:temperature,precipitation,wind"
   shot "$1" "$style-2" --cards "$style:uv,humidity,pressure"

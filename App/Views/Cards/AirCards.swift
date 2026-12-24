@@ -48,7 +48,7 @@ struct PollenCard: View {
                         if compact {
                             HStack(spacing: 3) {
                                 ForEach(1...5, id: \.self) { dot in
-                                    Circle().fill(dot <= row.level.rawValue ? color(row.level) : Palette.panel)
+                                    Circle().fill(dot <= row.level.rawValue ? color(row.level) : Palette.track)
                                         .frame(width: 8, height: 8)
                                 }
                             }

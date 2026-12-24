@@ -61,7 +61,7 @@ struct ActivitiesCard: View {
         switch Suitability(score: score) {
         case .good: Palette.mint
         case .fair: Palette.sand
-        case .poor: Palette.panel
+        case .poor: Palette.track
         }
     }
 }

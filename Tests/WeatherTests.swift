@@ -24,6 +24,24 @@ final class WeatherTests: XCTestCase {
         }
     }
 
+    /// Every style needs a picture for every kind of weather, by day and by night.
+    func testBackgroundsAreBuiltIn() {
+        XCTAssertNotNil(UIImage(named: "window-drop"))
+        for code in [0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99, -1] {
+            for isDay in [true, false] {
+                let scene = WeatherScene(code: code, isDay: isDay)
+                for style in BackdropStyle.allCases where style != .plain {
+                    XCTAssertNotNil(UIImage(named: scene.picture(style)), scene.picture(style))
+                }
+            }
+        }
+        let kinds: [Int: WeatherScene.Kind] = [0: .clear, 2: .partly, 3: .overcast, 45: .fog, 55: .rain, 67: .rain, 71: .snow,
+                                               77: .snow, 82: .rain, 86: .snow, 96: .storm]
+        for (code, kind) in kinds { XCTAssertEqual(WeatherScene(code: code, isDay: true).kind, kind, "\(code)") }
+        XCTAssertTrue(WeatherScene(code: 61, isDay: false).needsDarkening)
+        XCTAssertFalse(WeatherScene(code: 0, isDay: false).needsDarkening)
+    }
+
     func testSmallTilesPairUp() {
         func tile(_ kind: CardKind) -> CardSettings {
             var card = CardSettings(kind)
