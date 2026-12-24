@@ -145,9 +145,8 @@ enum LineColor: String, Codable, CaseIterable, Identifiable {
 
 extension Forecast {
     func hours(on date: Date) -> [Hour] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        return hours.filter { calendar.isDate($0.start, inSameDayAs: date) }
+        guard let day = calendar.dateInterval(of: .day, for: date) else { return [] }
+        return hours.filter { $0.start >= day.start && $0.start < day.end }
     }
 
     /// Lowest and highest "feels like" of a day, when its hours are nearly all there.

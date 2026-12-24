@@ -27,9 +27,7 @@ extension OpenMeteo {
         }
         let response = try JSONDecoder().decode(Response.self, from: data)
         // The service answers for the nearest patch of sea, however far away that is.
-        let north = (response.latitude - place.latitude) * 111
-        let east = (response.longitude - place.longitude) * 111 * cos(place.latitude * .pi / 180)
-        guard (north * north + east * east).squareRoot() < 25 else { return nil }
+        guard place.kilometres(to: response.latitude, response.longitude) < 25 else { return nil }
         let levels = zip(response.hourly.time, response.hourly.sea_level_height_msl).compactMap { time, height in
             height.map { Tides.Level(date: Date(timeIntervalSince1970: time), height: $0) }
         }
@@ -48,13 +46,15 @@ extension OpenMeteo {
                 var time: [Double]
                 var temperature_2m_max, temperature_2m_min: [Double?]
             }
+            var timezone: String
             var daily: Daily
         }
-        let daily = try JSONDecoder().decode(Response.self, from: data).daily
+        let response = try JSONDecoder().decode(Response.self, from: data)
+        let daily = response.daily, calendar = Calendars.inZone(response.timezone)
         let count = min(daily.time.count, daily.temperature_2m_max.count, daily.temperature_2m_min.count)
         let days = (0..<count).compactMap { i -> DayRecord? in
             guard let high = daily.temperature_2m_max[i], let low = daily.temperature_2m_min[i] else { return nil }
-            return DayRecord(date: Date(timeIntervalSince1970: daily.time[i]), low: low, high: high)
+            return DayRecord(date: midnight(daily.time[i], calendar), low: low, high: high)
         }
         guard days.count > 1 else { throw APIError.badData }
         return days
@@ -65,7 +65,7 @@ extension OpenMeteo {
             "latitude": String(place.queryLatitude), "longitude": String(place.queryLongitude),
             "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum", "timezone": "auto",
             "start_date": "\(firstYear)-01-01", "end_date": "\(lastYear)-12-31",
-        ])
+        ], timeout: 30)
         struct Response: Decodable {
             struct Daily: Decodable {
                 var time: [String]

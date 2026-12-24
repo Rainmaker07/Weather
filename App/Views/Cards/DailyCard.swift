@@ -17,8 +17,7 @@ struct DailyCard: View {
     }
 
     private var entries: [Entry] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = forecast.timeZone
+        let calendar = forecast.calendar
         var wide = Date.FormatStyle.dateTime.weekday(.wide)
         var short = Date.FormatStyle.dateTime.day().month(.defaultDigits)
         wide.timeZone = forecast.timeZone

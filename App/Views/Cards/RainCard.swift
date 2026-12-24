@@ -33,7 +33,10 @@ struct RainCard: View {
                     Button("Full screen") { isLarge = true }.font(.footnote)
                         .sheet(isPresented: $isLarge) { large(radar, place) }
                 } else {
-                    content(radar.nextHour())
+                    // "In 10 min" has to count down while the app is open.
+                    TimelineView(.everyMinute) { time in
+                        VStack(alignment: .leading, spacing: 8) { content(radar.nextHour(from: time.date)) }
+                    }
                 }
                 Link("Radar: Deutscher Wetterdienst, via Bright Sky", destination: URL(string: "https://brightsky.dev/")!)
                     .font(.caption).foregroundStyle(Palette.muted)

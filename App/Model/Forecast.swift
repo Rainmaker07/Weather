@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 struct Place: Codable, Hashable {
     var name: String
@@ -11,6 +12,36 @@ struct Place: Codable, Hashable {
     /// Roughly 1 km. The weather services never receive the exact position.
     var queryLatitude: Double { (latitude * 100).rounded() / 100 }
     var queryLongitude: Double { (longitude * 100).rounded() / 100 }
+
+    /// Whether the weather services would get the same question for both.
+    func isSameSpot(as other: Place) -> Bool {
+        queryLatitude == other.queryLatitude && queryLongitude == other.queryLongitude
+    }
+
+    /// Close enough that what is on screen still roughly holds while newer values load.
+    func isNear(_ other: Place) -> Bool { kilometres(to: other.latitude, other.longitude) < 5 }
+
+    /// Good for short distances.
+    func kilometres(to latitude: Double, _ longitude: Double) -> Double {
+        let north = (latitude - self.latitude) * 111
+        let east = (longitude - self.longitude) * 111 * cos(self.latitude * .pi / 180)
+        return (north * north + east * east).squareRoot()
+    }
+}
+
+/// Calendars are slow to make and the cards ask for them all the time, so each time zone's is kept.
+enum Calendars {
+    private static let made = OSAllocatedUnfairLock(initialState: [String: Calendar]())
+
+    static func inZone(_ identifier: String) -> Calendar {
+        made.withLock { made in
+            if let calendar = made[identifier] { return calendar }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: identifier) ?? .current
+            made[identifier] = calendar
+            return calendar
+        }
+    }
 }
 
 struct Forecast: Codable, Equatable {
@@ -79,18 +110,17 @@ struct Forecast: Codable, Equatable {
     var usesDWDStations: Bool?
     var usesAppleWeather: Bool?
 
-    var timeZone: TimeZone { TimeZone(identifier: timeZoneID) ?? .current }
+    var calendar: Calendar { Calendars.inZone(timeZoneID) }
+    var timeZone: TimeZone { calendar.timeZone }
 
     func upcomingHours(from now: Date = .now, count: Int = 24) -> [Hour] {
-        Array(hours.filter { $0.start.addingTimeInterval(3600) > now }.prefix(count))
+        Array(hours.lazy.filter { $0.start.addingTimeInterval(3600) > now }.prefix(count))
     }
 
     /// Days from today on, so a saved forecast never shows yesterday as today.
     func upcomingDays(from now: Date = .now) -> [Day] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
         let today = calendar.startOfDay(for: now)
-        return days.filter { calendar.startOfDay(for: $0.date) >= today }
+        return days.filter { $0.date >= today }
     }
 }
 

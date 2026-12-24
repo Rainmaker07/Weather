@@ -5,18 +5,36 @@ enum APIError: Error { case badStatus(Int), badData }
 enum HTTP {
     static let session: URLSession = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 20
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: config)
     }()
 
-    static func get(_ base: String, _ query: [String: String]) async throws -> Data {
+    static func get(_ base: String, _ query: [String: String], timeout: TimeInterval = 12) async throws -> Data {
         var parts = URLComponents(string: base)!
         parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-        let (data, response) = try await session.data(from: parts.url!)
+        let request = URLRequest(url: parts.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        do {
+            return try await load(request)
+        } catch where isPassing(error) {
+            try await Task.sleep(for: .milliseconds(400))
+            return try await load(request)
+        }
+    }
+
+    private static func load(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw APIError.badStatus(status) }
         return data
+    }
+
+    /// Hiccups that are often over a moment later.
+    private static func isPassing(_ error: Error) -> Bool {
+        switch error {
+        case let error as URLError: error.code == .timedOut || error.code == .networkConnectionLost
+        case APIError.badStatus(502...504): true
+        default: false
+        }
     }
 }
 
@@ -80,6 +98,12 @@ enum OpenMeteo {
         }
     }
 
+    /// The start of a day the service names. It counts in today's offset from UTC, so after the clocks
+    /// change its midnights are an hour out: noon is safely within the right day.
+    static func midnight(_ time: Double, _ calendar: Calendar) -> Date {
+        calendar.startOfDay(for: Date(timeIntervalSince1970: time + 12 * 3600))
+    }
+
     static func decodeForecast(_ data: Data, now: Date) throws -> Forecast {
         let raw = try JSONDecoder().decode(RawForecast.self, from: data)
         let h = raw.hourly, d = raw.daily, c = raw.current
@@ -101,6 +125,7 @@ enum OpenMeteo {
                          windGusts: h.wind_gusts_10m?.at(i), uv: h.uv_index?.at(i), pressure: h.pressure_msl?.at(i),
                          cloudCover: h.cloud_cover?.at(i), visibility: h.visibility?.at(i))
         }
+        let calendar = Calendars.inZone(raw.timezone)
         let days = d.time.indices.compactMap { i -> Forecast.Day? in
             guard let code = d.weather_code[i], let low = d.temperature_2m_min[i],
                   let high = d.temperature_2m_max[i] else { return nil }
@@ -108,7 +133,7 @@ enum OpenMeteo {
                 guard list.indices.contains(i), let value = list[i], value > 0 else { return nil }
                 return Date(timeIntervalSince1970: value)
             }
-            return .init(date: Date(timeIntervalSince1970: d.time[i]), code: code, low: low, high: high,
+            return .init(date: midnight(d.time[i], calendar), code: code, low: low, high: high,
                          probability: d.precipitation_probability_max.at(i), precipitation: d.precipitation_sum.at(i),
                          sunrise: date(d.sunrise), sunset: date(d.sunset), uvIndex: d.uv_index_max.at(i))
         }

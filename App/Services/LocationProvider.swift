@@ -21,8 +21,11 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyKilometer
     }
 
-    func currentPlace() async throws -> Place {
+    /// Returns `known` when the phone is still there, which saves looking up the name.
+    func currentPlace(known: Place? = nil) async throws -> Place {
         let location = try await locate()
+        let here = Place(name: "", detail: "", latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
+        if let known, known.isSameSpot(as: here) { return known }
         let mark = try? await CLGeocoder().reverseGeocodeLocation(location).first
         return Place(name: mark?.locality ?? mark?.name ?? "Current location", detail: mark?.administrativeArea ?? "",
                      latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,

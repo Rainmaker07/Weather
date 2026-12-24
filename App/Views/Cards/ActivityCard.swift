@@ -7,24 +7,26 @@ struct ActivitiesCard: View {
 
     var body: some View {
         let hours = forecast.upcomingHours(count: 24)
+        let calendar = forecast.calendar
+        let clocks = hours.map { calendar.component(.hour, from: $0.start) }
         if card.activities.isEmpty {
             Text("Choose activities in this card’s settings.").foregroundStyle(Palette.muted)
         }
         VStack(spacing: card.compact ? 6 : 14) {
             ForEach(card.activities) { choice in
-                row(choice, hours: hours)
+                row(choice, hours, clocks)
             }
         }
     }
 
-    private func row(_ choice: ActivityChoice, hours: [Forecast.Hour]) -> some View {
-        let scores = hours.map { hour in
-            ActivityRules.score(choice, hour: hour, localHour: clockHour(hour.start),
+    /// `clocks` holds the clock hour of each hour.
+    private func row(_ choice: ActivityChoice, _ hours: [Forecast.Hour], _ clocks: [Int]) -> some View {
+        let scores = zip(hours, clocks).map { hour, clock in
+            ActivityRules.score(choice, hour: hour, localHour: clock,
                                 airQuality: forecast.airQualityIndex, lat: place.latitude, lon: place.longitude)
         }
         let best = ActivityRules.best(scores).map { range -> String in
-            let first = clockHour(hours[range.lowerBound].start), last = clockHour(hours[range.upperBound].start)
-            return range.count == 1 ? "\(first)" : "\(first)-\(last)"
+            range.count == 1 ? "\(clocks[range.lowerBound])" : "\(clocks[range.lowerBound])-\(clocks[range.upperBound])"
         } ?? "–"
         return VStack(spacing: 6) {
             HStack(spacing: 8) {
@@ -39,7 +41,7 @@ struct ActivitiesCard: View {
                     ForEach(Array(scores.enumerated()), id: \.offset) { i, score in
                         VStack(spacing: 2) {
                             RoundedRectangle(cornerRadius: 2).fill(color(score)).frame(height: 16)
-                            Text(label(i, hours[i])).font(.system(size: 9)).foregroundStyle(Palette.muted)
+                            Text(label(i, clocks[i])).font(.system(size: 9)).foregroundStyle(Palette.muted)
                                 .fixedSize().frame(width: 0)
                         }
                     }
@@ -50,11 +52,9 @@ struct ActivitiesCard: View {
         .accessibilityLabel("\(choice.activity.title), best time \(best)")
     }
 
-    private func clockHour(_ date: Date) -> Int { forecast.calendar.component(.hour, from: date) }
-
-    private func label(_ i: Int, _ hour: Forecast.Hour) -> String {
+    private func label(_ i: Int, _ clock: Int) -> String {
         if i == 0 { return "NOW" }
-        return i % 4 == 0 ? "\(clockHour(hour.start))" : " "
+        return i % 4 == 0 ? "\(clock)" : " "
     }
 
     private func color(_ score: Double) -> Color {

@@ -84,7 +84,17 @@ enum Sky {
         var rising: Bool
     }
 
-    /// When `height` passes `level` between `start` and `end`, to the nearest few seconds.
+    /// The moment between `low` and `high` from which `reached` holds, to the nearest few seconds.
+    private static func moment(from low: Date, to high: Date, reached: (Date) -> Bool) -> Date {
+        var low = low, high = high
+        for _ in 0..<8 {
+            let middle = low.addingTimeInterval(high.timeIntervalSince(low) / 2)
+            if reached(middle) { high = middle } else { low = middle }
+        }
+        return high
+    }
+
+    /// When `height` passes `level` between `start` and `end`.
     static func crossings(of level: Double, from start: Date, to end: Date,
                           height: (Date) -> Double) -> [Crossing] {
         var found: [Crossing] = []
@@ -94,12 +104,8 @@ enum Sky {
             let after = min(before.addingTimeInterval(600), end)
             let nowBelow = height(after) < level
             if nowBelow != below {
-                var low = before, high = after
-                for _ in 0..<8 {
-                    let middle = low.addingTimeInterval(high.timeIntervalSince(low) / 2)
-                    if (height(middle) < level) == below { low = middle } else { high = middle }
-                }
-                found.append(Crossing(date: high, rising: below))
+                let date = moment(from: before, to: after) { (height($0) < level) == nowBelow }
+                found.append(Crossing(date: date, rising: below))
             }
             before = after
             below = nowBelow
@@ -120,18 +126,26 @@ enum Sky {
 
     /// The day that starts at `midnight`.
     static func sunDay(from midnight: Date, lat: Double, lon: Double) -> SunDay {
-        let end = midnight.addingTimeInterval(86400)
         func height(_ date: Date) -> Double { sunAltitude(date, lat: lat, lon: lon) }
+        // Every event is looked up in the same samples, ten minutes apart.
+        let times = (0...144).map { midnight.addingTimeInterval(Double($0) * 600) }
+        let heights = times.map(height)
         func at(_ level: Double, rising: Bool) -> Date? {
-            crossings(of: level, from: midnight, to: end, height: height).first { $0.rising == rising }?.date
+            let i = (1..<times.count).first { (heights[$0 - 1] < level) == rising && (heights[$0] >= level) == rising }
+            return i.map { i in moment(from: times[i - 1], to: times[i]) { (height($0) >= level) == rising } }
         }
         func span(_ from: Date?, _ to: Date?) -> DateInterval? {
             guard let from, let to, to > from else { return nil }
             return DateInterval(start: from, end: to)
         }
-        let noon = stride(from: 0.0, through: 86400, by: 120)
-            .map { midnight.addingTimeInterval($0) }
-            .max { height($0) < height($1) }
+        // The highest sample, moved to the top of the curve through it and its neighbours.
+        let top = heights.indices.max { heights[$0] < heights[$1] } ?? 72
+        var noon = times[top]
+        if top > 0, top < heights.count - 1 {
+            let a = heights[top - 1], b = heights[top], c = heights[top + 1]
+            let curve = a - 2 * b + c
+            if curve != 0 { noon.addTimeInterval(600 * 0.5 * (a - c) / curve) }
+        }
         let civilUp = at(civil, rising: true), civilDown = at(civil, rising: false)
         let blueUp = at(blueEnd, rising: true), blueDown = at(blueEnd, rising: false)
         return SunDay(firstLight: civilUp, sunrise: at(horizon, rising: true), noon: noon,
@@ -172,23 +186,14 @@ enum Sky {
 
     /// The next time the phase angle reaches `target`.
     static func nextPhase(_ target: Double, after date: Date) -> Date {
-        // How far is left to go, from 0 up to 360; it jumps back up when the target is passed.
-        func left(_ date: Date) -> Double { wrap(target - phaseAngle(date)) }
-        var low = date
-        var high = date
-        var previous = left(date)
-        for _ in 0..<140 {
-            high = low.addingTimeInterval(6 * 3600)
-            let next = left(high)
-            if next > previous { break }
-            previous = next
-            low = high
+        let perSecond = 12.190749 / 86400  // Degrees, on average.
+        // A first guess from the average speed, then corrected by how far off it is.
+        var found = date.addingTimeInterval(wrap(target - phaseAngle(date)) / perSecond)
+        for _ in 0..<8 {
+            let off = wrap(target - phaseAngle(found) + 180) - 180
+            found.addTimeInterval(off / perSecond)
         }
-        for _ in 0..<12 {
-            let middle = low.addingTimeInterval(high.timeIntervalSince(low) / 2)
-            if left(middle) < 180 { low = middle } else { high = middle }
-        }
-        return high
+        return found
     }
 
     private static func wrap(_ degrees: Double) -> Double {

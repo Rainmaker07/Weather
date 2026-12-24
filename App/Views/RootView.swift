@@ -28,8 +28,13 @@ struct RootView: View {
         }
         .foregroundStyle(Palette.foam)
         .sheet(isPresented: $isSearching) { PlaceSearchView() }
-        .onChange(of: phase, initial: true) { _, new in
-            if new == .active { Task { await store.refreshIfOld() } }
+        // On coming to the front, then every few minutes while the app stays open.
+        .task(id: phase) {
+            while phase == .active, !Task.isCancelled {
+                // In a task of its own, so that a glance at the notifications doesn't cancel it.
+                await Task { await store.refreshIfOld() }.value
+                try? await Task.sleep(for: .seconds(300))
+            }
         }
     }
 

@@ -71,6 +71,30 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(saved, forecast)
     }
 
+    /// The service gives every midnight in today's offset from UTC, even after the clocks have changed.
+    func testDaysAfterTheClocksChange() throws {
+        let formatter = ISO8601DateFormatter()
+        func time(_ text: String) -> Date { formatter.date(from: text)! }
+        let calendar = Calendars.inZone("Europe/Berlin")
+        // Summer time ends on 25 October 2026.
+        for (given, expected) in [("2026-10-24T22:00:00Z", "2026-10-24T22:00:00Z"),
+                                  ("2026-10-25T22:00:00Z", "2026-10-25T23:00:00Z"),
+                                  ("2027-03-28T23:00:00Z", "2027-03-28T22:00:00Z")] {
+            XCTAssertEqual(OpenMeteo.midnight(time(given).timeIntervalSince1970, calendar), time(expected))
+        }
+    }
+
+    func testNearbyPlaces() {
+        let berlin = Place(name: "", detail: "", latitude: 52.52, longitude: 13.40)
+        let nextStreet = Place(name: "", detail: "", latitude: 52.521, longitude: 13.401)
+        let suburb = Place(name: "", detail: "", latitude: 52.54, longitude: 13.42)
+        let potsdam = Place(name: "", detail: "", latitude: 52.40, longitude: 13.06)
+        XCTAssertTrue(berlin.isSameSpot(as: nextStreet))
+        XCTAssertFalse(berlin.isSameSpot(as: suburb))
+        XCTAssertTrue(berlin.isNear(suburb))
+        XCTAssertFalse(berlin.isNear(potsdam))
+    }
+
     func testWarnings() throws {
         func alert(_ id: String, _ severity: String, status: String = "actual", type: String = "prepare") -> String {
             """
@@ -182,6 +206,18 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(day.sunrise!.timeIntervalSince(date("2024-06-20T02:43:00Z")), 0, accuracy: 240)
         XCTAssertEqual(day.sunset!.timeIntervalSince(date("2024-06-20T19:33:00Z")), 0, accuracy: 240)
         XCTAssertLessThan(day.morningBlue!.end, day.morningGolden!.end)
+        XCTAssertEqual(day.noon!.timeIntervalSince(date("2024-06-20T11:08:00Z")), 0, accuracy: 120)
+
+        // Each phase comes next, never earlier, from any starting point.
+        for start in stride(from: 0.0, to: 60, by: 1.7) {
+            let from = date("2026-01-01T00:00:00Z").addingTimeInterval(start * 86400)
+            for target in [0.0, 90, 180, 270] {
+                let next = Sky.nextPhase(target, after: from)
+                XCTAssertGreaterThan(next.timeIntervalSince(from), -60)
+                XCTAssertLessThan(next.timeIntervalSince(from), 30.5 * 86400)
+                XCTAssertEqual(cos((Sky.phaseAngle(next) - target) * .pi / 180), 1, accuracy: 1e-6)
+            }
+        }
     }
 
     func testTideTurns() {

@@ -20,6 +20,7 @@ final class WeatherStore {
     }
 
     private let location = LocationProvider()
+    private var isChecking = false
     private let usesSampleData: Bool
 
     private struct Saved: Codable {
@@ -27,6 +28,8 @@ final class WeatherStore {
         var forecast: Forecast?
     }
 
+    /// One at a time, so that the last save wins.
+    private static let disk = DispatchQueue(label: "last-forecast", qos: .utility)
     private static let savedURL = URL.applicationSupportDirectory.appending(path: "last-forecast.json")
 
     init() {
@@ -48,9 +51,12 @@ final class WeatherStore {
 
     func select(_ newPlace: Place) async {
         guard newPlace != place else { return await refresh() }
+        // A short walk shouldn't empty the screen.
+        if place?.isNear(newPlace) != true {
+            forecast = nil
+            warnings = .loading
+        }
         place = newPlace
-        forecast = nil
-        warnings = .loading
         save()
         await refresh()
     }
@@ -69,13 +75,15 @@ final class WeatherStore {
         }
     }
 
-    /// Called when the app comes to the front.
+    /// Called when the app comes to the front, and now and then while it is there.
     func refreshIfOld() async {
-        guard !usesSampleData, !isLoading, let place else { return }
+        guard !usesSampleData, !isLoading, !isChecking, let place else { return }
+        isChecking = true
+        defer { isChecking = false }
         if warnings != .failed, warnings != .loading, let forecast,
            forecast.fetchedAt.timeIntervalSinceNow > -600 { return }
-        if place.isCurrentLocation, let here = try? await location.currentPlace(), self.place == place,
-           (here.queryLatitude, here.queryLongitude) != (place.queryLatitude, place.queryLongitude) {
+        if place.isCurrentLocation, let here = try? await location.currentPlace(known: place), self.place == place,
+           !here.isSameSpot(as: place) {
             await select(here)
         } else {
             await refresh()
@@ -89,10 +97,15 @@ final class WeatherStore {
         async let newForecast = OpenMeteo.forecast(for: place)
         async let newAir = OpenMeteo.air(for: place)
         async let newWarnings = BrightSky.warnings(for: place)
+        // The other sources need the time zone. When it is known already, they don't have to wait for the forecast.
+        let zone = forecast?.timeZone
+        async let early = Self.fetch(zone == nil ? [] : chosen.extra, for: place, timeZone: zone ?? .current)
 
         var forecastResult: Forecast? = try? await newForecast
         if let base = forecastResult {
-            forecastResult = base.applying(chosen, await Self.fetch(chosen.extra, for: place, timeZone: base.timeZone))
+            let data = await (base.timeZone == zone ? early
+                              : Self.fetch(chosen.extra, for: place, timeZone: base.timeZone))
+            forecastResult = base.applying(chosen, data)
         }
         let air = try? await newAir
         let warningsResult = (try? await newWarnings) ?? .failed
@@ -136,8 +149,11 @@ final class WeatherStore {
     }
 
     private func save() {
-        guard let place, let data = try? JSONEncoder().encode(Saved(place: place, forecast: forecast)) else { return }
-        try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
-        try? data.write(to: Self.savedURL, options: .atomic)
+        guard let place else { return }
+        let saved = Saved(place: place, forecast: forecast), url = Self.savedURL
+        Self.disk.async {
+            try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+            try? JSONEncoder().encode(saved).write(to: url, options: .atomic)
+        }
     }
 }

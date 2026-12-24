@@ -115,6 +115,11 @@ struct SourceData: Equatable {
     var hours: [Date: Values] = [:]
     /// Keyed by local midnight.
     var days: [Date: Day] = [:]
+
+    /// The hours of each day, keyed by local midnight.
+    func hoursByDay(_ calendar: Calendar) -> [Date: [Values]] {
+        Dictionary(grouping: hours) { calendar.startOfDay(for: $0.key) }.mapValues { $0.map(\.value) }
+    }
 }
 
 extension Forecast {
@@ -168,8 +173,6 @@ extension Forecast {
             return h
         }
 
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
         let today = calendar.startOfDay(for: now)
         result.days = days.map { day in
             guard day.date >= today else { return day }

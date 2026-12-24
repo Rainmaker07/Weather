@@ -1,12 +1,6 @@
 import SwiftUI
 
 extension Forecast {
-    var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        return calendar
-    }
-
     func dayMonth(_ date: Date) -> String {
         var style = Date.FormatStyle.dateTime.day().month(.abbreviated)
         style.timeZone = timeZone

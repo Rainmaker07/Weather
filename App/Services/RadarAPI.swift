@@ -54,9 +54,9 @@ extension BrightSky {
         guard packed.count > 6 else { throw APIError.badData }
         // Apple's "zlib" is the bare compressed stream, without the two-byte header and four-byte checksum.
         let stream = Data(packed.dropFirst(2).dropLast(4))
-        let bytes = [UInt8](try (stream as NSData).decompressed(using: .zlib) as Data)
-        return stride(from: 0, to: bytes.count - 1, by: 2).map {
-            Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8)
-        }
+        let bytes = try (stream as NSData).decompressed(using: .zlib) as Data
+        var values = [Int16](repeating: 0, count: bytes.count / 2)
+        _ = values.withUnsafeMutableBytes { bytes.copyBytes(to: $0) }  // iPhones are little-endian too.
+        return values
     }
 }

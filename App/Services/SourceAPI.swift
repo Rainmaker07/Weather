@@ -34,6 +34,7 @@ extension OpenMeteo {
                 var weather_code, precipitation_probability_max: [Int?]?
                 var temperature_2m_min, temperature_2m_max, precipitation_sum: [Double?]?
             }
+            var timezone: String
             var current: Current
             var hourly: Hourly
             var daily: Daily
@@ -53,22 +54,24 @@ extension OpenMeteo {
         let h = raw.hourly
         for i in h.time.indices {
             // As in the main forecast, precipitation at index i + 1 falls in the hour starting at i.
-            result.hours[Date(timeIntervalSince1970: h.time[i])] = .init(
-                temperature: at(h.temperature_2m, i), code: at(h.weather_code, i),
-                precipitation: at(h.precipitation, i + 1), probability: at(h.precipitation_probability, i + 1))
-            let time = Date(timeIntervalSince1970: h.time[i])
-            result.hours[time]?.feelsLike = at(h.apparent_temperature, i)
-            result.hours[time]?.humidity = at(h.relative_humidity_2m, i)
-            result.hours[time]?.windSpeed = at(h.wind_speed_10m, i)
-            result.hours[time]?.windDirection = at(h.wind_direction_10m, i)
-            result.hours[time]?.windGusts = at(h.wind_gusts_10m, i)
-            result.hours[time]?.pressure = at(h.pressure_msl, i)
-            result.hours[time]?.cloudCover = at(h.cloud_cover, i)
-            result.hours[time]?.visibility = at(h.visibility, i)
+            var values = SourceData.Values()
+            values.temperature = at(h.temperature_2m, i)
+            values.feelsLike = at(h.apparent_temperature, i)
+            values.humidity = at(h.relative_humidity_2m, i)
+            values.code = at(h.weather_code, i)
+            values.windSpeed = at(h.wind_speed_10m, i)
+            values.windDirection = at(h.wind_direction_10m, i)
+            values.windGusts = at(h.wind_gusts_10m, i)
+            values.precipitation = at(h.precipitation, i + 1)
+            values.probability = at(h.precipitation_probability, i + 1)
+            values.pressure = at(h.pressure_msl, i)
+            values.cloudCover = at(h.cloud_cover, i)
+            values.visibility = at(h.visibility, i)
+            result.hours[Date(timeIntervalSince1970: h.time[i])] = values
         }
-        let d = raw.daily
+        let d = raw.daily, calendar = Calendars.inZone(raw.timezone)
         for i in d.time.indices {
-            result.days[Date(timeIntervalSince1970: d.time[i])] = .init(
+            result.days[midnight(d.time[i], calendar)] = .init(
                 code: at(d.weather_code, i), low: at(d.temperature_2m_min, i), high: at(d.temperature_2m_max, i),
                 precipitation: at(d.precipitation_sum, i), probability: at(d.precipitation_probability_max, i))
         }
@@ -126,23 +129,23 @@ extension BrightSky {
         for (time, record) in byTime {
             // Precipitation at a timestamp covers the hour before it.
             let next = byTime[time.addingTimeInterval(3600)]
-            result.hours[time] = .init(
-                temperature: record.temperature,
-                code: code(record.icon, rain: next?.precipitation, cloud: record.cloud_cover),
-                precipitation: next?.precipitation,
-                probability: next?.precipitation_probability.map { Int($0.rounded()) })
-            result.hours[time]?.humidity = record.relative_humidity
-            result.hours[time]?.windSpeed = record.wind_speed
-            result.hours[time]?.windDirection = record.wind_direction
-            result.hours[time]?.windGusts = record.wind_gust_speed
-            result.hours[time]?.pressure = record.pressure_msl
-            result.hours[time]?.cloudCover = record.cloud_cover
-            result.hours[time]?.visibility = record.visibility
+            var values = SourceData.Values()
+            values.temperature = record.temperature
+            values.humidity = record.relative_humidity
+            values.code = code(record.icon, rain: next?.precipitation, cloud: record.cloud_cover)
+            values.windSpeed = record.wind_speed
+            values.windDirection = record.wind_direction
+            values.windGusts = record.wind_gust_speed
+            values.precipitation = next?.precipitation
+            values.probability = next?.precipitation_probability.map { Int($0.rounded()) }
+            values.pressure = record.pressure_msl
+            values.cloudCover = record.cloud_cover
+            values.visibility = record.visibility
+            result.hours[time] = values
         }
 
         // Bright Sky has no daily values, so they are built from the hours.
-        for (date, times) in Dictionary(grouping: result.hours.keys, by: { calendar.startOfDay(for: $0) }) {
-            let hours = times.compactMap { result.hours[$0] }
+        for (date, hours) in result.hoursByDay(calendar) {
             let temperatures = hours.compactMap(\.temperature)
             guard temperatures.count >= 20 else { continue }  // A part day would give a wrong high or low.
             let codes = hours.compactMap(\.code)

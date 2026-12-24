@@ -1,4 +1,5 @@
 import MapKit
+import os
 import SwiftUI
 
 /// The radar on a map, played from half an hour ago to two hours ahead.
@@ -11,6 +12,11 @@ struct RadarMapView: View {
     @State private var images: [CGImage] = []
     @State private var index = 0
     @State private var isPlaying = false
+
+    private struct Shown: Equatable {
+        var place: Place
+        var start: Date?
+    }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -29,9 +35,11 @@ struct RadarMapView: View {
             }
             .padding(.horizontal, 4)
         }
-        .task(id: radar.frames.first?.date) {
+        .task(id: Shown(place: place, start: radar.frames.first?.date)) {
             let data = radar, spot = place
-            images = await Task.detached { RadarPicture.images(data, around: spot) }.value
+            let drawn = await Task.detached(priority: .userInitiated) { RadarPicture.images(data, around: spot) }.value
+            guard !Task.isCancelled else { return }
+            images = drawn
             index = data.frames.lastIndex { $0.date <= .now } ?? 0
         }
         .task(id: isPlaying) {
@@ -73,20 +81,22 @@ enum RadarPicture {
             }
         }
         return radar.frames.compactMap { frame in
-            var pixels = [UInt8](repeating: 0, count: size * size * 4)
-            for (i, cell) in cells.enumerated() where cell >= 0 && cell < frame.values.count {
-                guard let color = color(Double(frame.values[cell]) * 0.12) else { continue }
-                pixels[i * 4] = color.0
-                pixels[i * 4 + 1] = color.1
-                pixels[i * 4 + 2] = color.2
-                pixels[i * 4 + 3] = 255
+            let pixels = cells.map { cell -> UInt32 in
+                guard cell >= 0, cell < frame.values.count else { return 0 }
+                return colors[min(max(Int(frame.values[cell]), 0), colors.count - 1)]
             }
-            guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+            guard let provider = CGDataProvider(data: pixels.withUnsafeBytes { Data($0) } as CFData) else { return nil }
             return CGImage(width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4,
                            space: CGColorSpaceCreateDeviceRGB(),
                            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         }
+    }
+
+    /// The colour of each radar value as red, green, blue and alpha bytes. The last stands for all above it.
+    private static let colors: [UInt32] = (0...210).map { value in
+        guard let color = color(Double(value) * 0.12) else { return 0 }
+        return UInt32(color.0) | UInt32(color.1) << 8 | UInt32(color.2) << 16 | 255 << 24
     }
 
     /// From light blue through yellow to red, by millimetres per hour.
@@ -114,7 +124,12 @@ private final class RadarOverlay: NSObject, MKOverlay {
 }
 
 private final class RadarRenderer: MKOverlayRenderer {
-    var image: CGImage?
+    /// Set on the main thread and read on the map's drawing threads.
+    private let shown = OSAllocatedUnfairLock<CGImage?>(uncheckedState: nil)
+    var image: CGImage? {
+        get { shown.withLockUnchecked { $0 } }
+        set { shown.withLockUnchecked { $0 = newValue } }
+    }
 
     override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
         guard let image else { return }
@@ -162,6 +177,7 @@ private struct RadarMap: UIViewRepresentable {
         let coordinator = context.coordinator
         if coordinator.placeShown != place {
             coordinator.placeShown = place
+            coordinator.renderer = nil
             let centre = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
             map.removeOverlays(map.overlays)
             map.removeAnnotations(map.annotations)
@@ -179,7 +195,7 @@ private struct RadarMap: UIViewRepresentable {
                 waiting.image = image
                 coordinator.renderer = waiting
             }
-        } else {
+        } else if coordinator.renderer?.image !== image {
             coordinator.renderer?.image = image
             coordinator.renderer?.setNeedsDisplay()
         }

@@ -104,8 +104,13 @@ final class RecordStore {
     private(set) var climate: Fetched<Climate> = .loading
     private(set) var radar: Fetched<Radar> = .loading
 
-    private var spot = ""
+    private var spot: Place?
+    /// Goes up with each new spot, so that late answers for an earlier one are dropped.
+    private var visit = 0
     private var fetched: [CardKind: Date] = [:]
+    /// Loads under way. They belong to the store, so a screen that changes doesn't cut them short,
+    /// and asking twice doesn't fetch twice.
+    private var running: [CardKind: Task<Void, Never>] = [:]
     private let usesSampleData: Bool
 
     init() { usesSampleData = false }
@@ -120,61 +125,63 @@ final class RecordStore {
     }
     #endif
 
+    /// Fetches what `kinds` need and is missing or old, all at the same time.
     func load(for place: Place, kinds: [CardKind]) async {
         guard !usesSampleData else { return }
-        let here = "\(place.queryLatitude),\(place.queryLongitude)"
-        if here != spot {
-            spot = here
-            fetched = [:]
-            tides = .loading
-            history = .loading
-            climate = .loading
-            radar = .loading
+        if spot.map({ !$0.isSameSpot(as: place) }) ?? true { move(to: place) }
+        var jobs: [Task<Void, Never>] = []
+        let lifetimes: [(kind: CardKind, hours: Double)] = [(.rain, 1.0 / 12), (.tides, 3), (.history, 3), (.monthly, 24)]
+        for (kind, hours) in lifetimes where kinds.contains(kind) && isOld(kind, hours: hours) {
+            jobs.append(job(kind, place))
         }
-        // First, as the card is the most pressing.
-        if kinds.contains(.rain), isOld(.rain, hours: 1.0 / 12) {
-            let result: Fetched<Radar>
-            do {
-                result = try await BrightSky.radar(for: place).map { .ready($0) } ?? .absent
-            } catch {
-                // An old picture of the rain would mislead.
-                result = .failed
+        for job in jobs { await job.value }
+    }
+
+    private func move(to place: Place) {
+        let isNear = spot?.isNear(place) ?? false
+        spot = place
+        visit += 1
+        running.values.forEach { $0.cancel() }
+        running = [:]
+        fetched = [:]
+        guard !isNear else { return }
+        tides = .loading
+        history = .loading
+        climate = .loading
+        radar = .loading
+    }
+
+    private func job(_ kind: CardKind, _ place: Place) -> Task<Void, Never> {
+        if let job = running[kind] { return job }
+        let started = visit
+        let job = Task {
+            switch kind {
+            // An old picture of the rain would mislead, so it isn't kept.
+            case .rain: await update(kind, \.radar, started, keepsOld: false) { try await BrightSky.radar(for: place) }
+            case .tides: await update(kind, \.tides, started) { try await OpenMeteo.tides(for: place) }
+            case .history: await update(kind, \.history, started) { try await OpenMeteo.history(for: place) }
+            case .monthly: await update(kind, \.climate, started) { try await Self.climate(for: place) }
+            default: break
             }
-            guard spot == here else { return }
-            radar = result
-            if result != .failed { fetched[.rain] = .now }
+            if visit == started { running[kind] = nil }
         }
-        if kinds.contains(.tides), isOld(.tides, hours: 3) {
-            let result: Fetched<Tides>
-            do {
-                result = try await OpenMeteo.tides(for: place).map { .ready($0) } ?? .absent
-            } catch {
-                result = tides.value.map { .ready($0) } ?? .failed
-            }
-            guard spot == here else { return }
-            tides = result
-            if result != .failed { fetched[.tides] = .now }
+        running[kind] = job
+        return job
+    }
+
+    /// `get` answers nil when there is nothing for the place.
+    private func update<Value>(_ kind: CardKind, _ path: ReferenceWritableKeyPath<RecordStore, Fetched<Value>>,
+                               _ started: Int, keepsOld: Bool = true,
+                               get: () async throws -> Value?) async {
+        let result: Fetched<Value>
+        do { result = try await get().map { .ready($0) } ?? .absent } catch { result = .failed }
+        guard visit == started else { return }
+        if result != .failed {
+            fetched[kind] = .now
+        } else if keepsOld, self[keyPath: path].value != nil {
+            return
         }
-        if kinds.contains(.history), isOld(.history, hours: 3) {
-            let found = try? await OpenMeteo.history(for: place)
-            guard spot == here else { return }
-            if let found {
-                history = .ready(found)
-                fetched[.history] = .now
-            } else if history.value == nil {
-                history = .failed
-            }
-        }
-        if kinds.contains(.monthly), isOld(.monthly, hours: 24) {
-            let found = await Self.climate(for: place)
-            guard spot == here else { return }
-            if let found {
-                climate = .ready(found)
-                fetched[.monthly] = .now
-            } else if climate.value == nil {
-                climate = .failed
-            }
-        }
+        self[keyPath: path] = result
     }
 
     /// Whether the next-hour card belongs on the screen.
@@ -191,13 +198,17 @@ final class RecordStore {
     }
 
     /// Ten years of daily records is a big request, so the result is kept for each place.
-    private nonisolated static func climate(for place: Place) async -> Climate? {
+    private nonisolated static func climate(for place: Place) async throws -> Climate {
         let lastYear = Calendar(identifier: .gregorian).component(.year, from: .now) - 1
         let file = URL.applicationSupportDirectory
             .appending(path: "climate_\(place.queryLatitude)_\(place.queryLongitude).json")
         let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Climate.self, from: $0) }
         if let saved, saved.lastYear == lastYear { return saved }
-        guard let fresh = try? await OpenMeteo.climate(for: place, firstYear: lastYear - 9, lastYear: lastYear) else {
+        let fresh: Climate
+        do {
+            fresh = try await OpenMeteo.climate(for: place, firstYear: lastYear - 9, lastYear: lastYear)
+        } catch {
+            guard let saved else { throw error }
             return saved
         }
         try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)

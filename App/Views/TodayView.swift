@@ -80,6 +80,11 @@ struct TodayView: View {
         if let place = store.place { await records.load(for: place, kinds: layout.cards.map(\.kind)) }
     }
 
+    /// Without the first, a failed check would look like "no warnings".
+    private func notes(_ forecast: Forecast) -> [String] {
+        (store.warnings == .failed ? ["Couldn’t check for weather warnings."] : []) + (forecast.notes ?? [])
+    }
+
     private var activeWarnings: [WeatherWarning] {
         guard case .loaded(let all) = store.warnings else { return [] }
         return all.filter { $0.isActive(at: .now) }
@@ -127,7 +132,7 @@ struct TodayView: View {
                 Link("Station data: Deutscher Wetterdienst, via Bright Sky", destination: URL(string: "https://brightsky.dev/")!)
                     .underline()
             }
-            ForEach(forecast.notes ?? [], id: \.self) { note in
+            ForEach(notes(forecast), id: \.self) { note in
                 Text(note).font(.caption2).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             }
         }

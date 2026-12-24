@@ -91,8 +91,7 @@ struct DayPart: Identifiable {
 extension Forecast {
     /// The current stretch of the day and the ones after it.
     func dayParts(from now: Date = .now, count: Int = 3) -> [DayPart] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        let calendar = calendar
         var parts: [DayPart] = []
         for hour in upcomingHours(from: now, count: 48) {
             let clock = calendar.component(.hour, from: hour.start)
@@ -132,10 +131,8 @@ extension Forecast {
 
     /// The end of the last hour today that needs sun protection (UV 3 or more).
     func sunProtectionEnds(from now: Date = .now) -> Date? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        return upcomingHours(from: now)
-            .last { calendar.isDate($0.start, inSameDayAs: now) && ($0.uv ?? 0).rounded() >= 3 }?
+        upcomingHours(from: now)
+            .last { ($0.uv ?? 0).rounded() >= 3 && calendar.isDate($0.start, inSameDayAs: now) }?
             .start.addingTimeInterval(3600)
     }
 }

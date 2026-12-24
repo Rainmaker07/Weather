@@ -26,27 +26,31 @@ enum AppleWeather {
             pressure: current.pressure.converted(to: .hectopascals).value, cloudCover: current.cloudCover * 100,
             visibility: current.visibility.converted(to: .meters).value)
         for hour in hourly {
-            result.hours[hour.date] = .init(
-                temperature: celsius(hour.temperature), code: code(hour.condition, cloudCover: hour.cloudCover),
-                precipitation: hour.precipitationAmount.converted(to: .millimeters).value,
-                probability: percent(hour.precipitationChance))
-            result.hours[hour.date]?.feelsLike = celsius(hour.apparentTemperature)
-            result.hours[hour.date]?.humidity = hour.humidity * 100
-            result.hours[hour.date]?.windSpeed = kmh(hour.wind.speed)
-            result.hours[hour.date]?.windDirection = hour.wind.direction.converted(to: .degrees).value
-            result.hours[hour.date]?.windGusts = hour.wind.gust.map(kmh)
-            result.hours[hour.date]?.pressure = hour.pressure.converted(to: .hectopascals).value
-            result.hours[hour.date]?.cloudCover = hour.cloudCover * 100
-            result.hours[hour.date]?.visibility = hour.visibility.converted(to: .meters).value
+            var values = SourceData.Values()
+            values.temperature = celsius(hour.temperature)
+            values.feelsLike = celsius(hour.apparentTemperature)
+            values.humidity = hour.humidity * 100
+            values.code = code(hour.condition, cloudCover: hour.cloudCover)
+            values.windSpeed = kmh(hour.wind.speed)
+            values.windDirection = hour.wind.direction.converted(to: .degrees).value
+            values.windGusts = hour.wind.gust.map(kmh)
+            values.precipitation = hour.precipitationAmount.converted(to: .millimeters).value
+            values.probability = percent(hour.precipitationChance)
+            values.pressure = hour.pressure.converted(to: .hectopascals).value
+            values.cloudCover = hour.cloudCover * 100
+            values.visibility = hour.visibility.converted(to: .meters).value
+            result.hours[hour.date] = values
         }
+        let byDay = result.hoursByDay(calendar)
         for day in daily {
             let date = calendar.startOfDay(for: day.date)
-            let amounts = result.hours.filter { calendar.startOfDay(for: $0.key) == date }.compactMap(\.value.precipitation)
+            let amounts = (byDay[date] ?? []).compactMap(\.precipitation)
             // A day has no cloud cover of its own here, so take the average of its hours.
-            let clouds = result.hours.filter { calendar.startOfDay(for: $0.key) == date }.compactMap(\.value.cloudCover)
+            let clouds = (byDay[date] ?? []).compactMap(\.cloudCover)
             let cover = clouds.isEmpty ? nil : clouds.reduce(0, +) / Double(clouds.count) / 100
             result.days[date] = .init(
-                code: code(day.condition, cloudCover: cover), low: celsius(day.lowTemperature), high: celsius(day.highTemperature),
+                code: code(day.condition, cloudCover: cover),
+                low: celsius(day.lowTemperature), high: celsius(day.highTemperature),
                 precipitation: amounts.isEmpty ? nil : amounts.reduce(0, +),
                 probability: percent(day.precipitationChance))
         }
