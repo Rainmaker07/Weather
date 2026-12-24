@@ -108,8 +108,8 @@ const styles = {
 };
 
 /// A drop of water on glass. It shows `bg` upside down.
-function drop(g, bg, x, y, R, e = 1) {
-  g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = R * .7 * SCALE; g.shadowOffsetY = R * .25 * SCALE; g.beginPath(); g.ellipse(x, y, R, R * e, 0, 0, 7); g.fillStyle = '#345'; g.fill(); g.restore();
+function drop(g, bg, x, y, R, e = 1, colour = '#345') {
+  g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = R * .7 * SCALE; g.shadowOffsetY = R * .25 * SCALE; g.beginPath(); g.ellipse(x, y, R, R * e, 0, 0, 7); g.fillStyle = colour; g.fill(); g.restore();
   g.save(); g.beginPath(); g.ellipse(x, y, R, R * e, 0, 0, 7); g.clip(); g.translate(x, y); g.scale(1, -1); const s = Math.min(R * 7, 90);
   if (bg) g.drawImage(bg, cl(x - s, 0, W - 2 * s), cl(y - s, 0, H - 2 * s), 2 * s, 2 * s, -R * 1.2, -R * e * 1.2, 2.4 * R, 2.4 * R * e);
   g.scale(1, -1); const l = g.createLinearGradient(0, -R * e, 0, R * e); l.addColorStop(0, 'rgba(0,10,20,.5)'); l.addColorStop(.55, 'rgba(0,0,0,0)'); l.addColorStop(1, 'rgba(255,255,255,.45)'); g.fillStyle = l; g.fillRect(-R * 2, -R * 2, R * 4, R * 4); g.restore();
@@ -127,5 +127,5 @@ function picture(style, k) {
 function runner() {
   SCALE = 3; const c = document.createElement('canvas'); c.width = 48; c.height = 450; const g = c.getContext('2d'); g.scale(3, 3);
   const a = g.createLinearGradient(0, 0, 0, 140); a.addColorStop(0, 'rgba(20,34,40,0)'); a.addColorStop(1, 'rgba(20,34,40,.38)'); g.strokeStyle = a; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(8, 4); g.lineTo(8, 138); g.stroke();
-  drop(g, null, 8, 138, 5, 1.3); return c.toDataURL('image/png');
+  drop(g, null, 8, 138, 5, 1.3, '#6d827d'); return c.toDataURL('image/png');
 }
