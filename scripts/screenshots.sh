@@ -25,6 +25,9 @@ for kind in hourly daily; do
   done
 done
 for style in systemCard redCard justified centred; do shot "$1" "alerts-$style" --cards "$style:alerts,airQuality,pollen"; done
+shot "$1" tiles-1 --cards tile:airQuality,pollen,sun,moon
+shot "$1" tiles-2 --cards tile:uv,humidity,pressure,wind,temperature,precipitation
+shot "$1" tiles-3 --cards tile:cloudCover,visibility,tides,stargazing,wind
 shot "$1" sky-1 --cards details:sun,moon
 shot "$1" sky-2 --cards details:photography,stargazing,activities
 shot "$1" sky-compact --cards compact:sun,moon,photography,stargazing,activities

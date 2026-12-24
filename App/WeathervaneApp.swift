@@ -23,6 +23,7 @@ struct WeathervaneApp: App {
                     var card = CardSettings($0)
                     card.style = CardStyle(rawValue: String(parts[0])) ?? .details
                     card.compact = parts[0] == "compact"
+                    card.tile = parts[0] == "tile"
                     card.temperature = .both
                     card.alwaysShow = true
                     return card

@@ -20,14 +20,14 @@ enum AppleWeather {
         var result = SourceData()
         result.current = .init(
             temperature: celsius(current.temperature), feelsLike: celsius(current.apparentTemperature),
-            humidity: current.humidity * 100, code: code(current.condition), windSpeed: kmh(current.wind.speed),
+            humidity: current.humidity * 100, code: code(current.condition, cloudCover: current.cloudCover), windSpeed: kmh(current.wind.speed),
             windDirection: current.wind.direction.converted(to: .degrees).value,
             windGusts: current.wind.gust.map(kmh),
             pressure: current.pressure.converted(to: .hectopascals).value, cloudCover: current.cloudCover * 100,
             visibility: current.visibility.converted(to: .meters).value)
         for hour in hourly {
             result.hours[hour.date] = .init(
-                temperature: celsius(hour.temperature), code: code(hour.condition),
+                temperature: celsius(hour.temperature), code: code(hour.condition, cloudCover: hour.cloudCover),
                 precipitation: hour.precipitationAmount.converted(to: .millimeters).value,
                 probability: percent(hour.precipitationChance))
             result.hours[hour.date]?.feelsLike = celsius(hour.apparentTemperature)
@@ -42,8 +42,11 @@ enum AppleWeather {
         for day in daily {
             let date = calendar.startOfDay(for: day.date)
             let amounts = result.hours.filter { calendar.startOfDay(for: $0.key) == date }.compactMap(\.value.precipitation)
+            // A day has no cloud cover of its own here, so take the average of its hours.
+            let clouds = result.hours.filter { calendar.startOfDay(for: $0.key) == date }.compactMap(\.value.cloudCover)
+            let cover = clouds.isEmpty ? nil : clouds.reduce(0, +) / Double(clouds.count) / 100
             result.days[date] = .init(
-                code: code(day.condition), low: celsius(day.lowTemperature), high: celsius(day.highTemperature),
+                code: code(day.condition, cloudCover: cover), low: celsius(day.lowTemperature), high: celsius(day.highTemperature),
                 precipitation: amounts.isEmpty ? nil : amounts.reduce(0, +),
                 probability: percent(day.precipitationChance))
         }
@@ -51,8 +54,14 @@ enum AppleWeather {
     }
 
     /// Apple's conditions as WMO codes. Nil for those with no equivalent.
-    static func code(_ condition: WeatherCondition) -> Int? {
+    /// `cloudCover` is 0 to 1, and stands in for the sky where Apple only says it is windy.
+    static func code(_ condition: WeatherCondition, cloudCover: Double? = nil) -> Int? {
         switch condition {
+        case .windy, .breezy:
+            cloudCover.map { $0 < 0.125 ? 0 : ($0 < 0.375 ? 1 : ($0 < 0.75 ? 2 : 3)) }
+        case .blowingDust: 45
+        case .tropicalStorm: 65
+        case .hurricane: 95
         case .clear, .hot, .frigid: 0
         case .mostlyClear: 1
         case .partlyCloudy: 2

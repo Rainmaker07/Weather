@@ -53,9 +53,17 @@ struct TodayView: View {
         }
     }
 
-    /// Tides only near the coast; next-hour rain only where there is radar and, usually, rain.
+    private func cardView(_ card: CardSettings, _ forecast: Forecast) -> some View {
+        CardView(card: card, forecast: forecast, edit: { editing = card.kind }) { value in
+            if let i = layout.cards.firstIndex(where: { $0.kind == card.kind }) { layout.cards[i].picked = value }
+        }
+    }
+
+    /// Alerts only when there are any; tides only near the coast; next-hour rain only where there is
+    /// radar and, usually, rain.
     private func isShown(_ card: CardSettings) -> Bool {
         switch card.kind {
+        case .alerts: !activeWarnings.isEmpty
         case .tides: records.tides != .absent
         case .rain: records.showsRain(card)
         default: true
@@ -90,15 +98,18 @@ struct TodayView: View {
         if !cardsOnly { hero(forecast) }
 
         if let problem = store.problem { Label(problem, systemImage: "wifi.slash").panel() }
-        ForEach(forecast.notes ?? [], id: \.self) { Label($0, systemImage: "info.circle").font(.footnote).panel() }
-
-        ForEach(layout.cards) { card in
-            if card.kind == .alerts {
-                AlertsCard(card: card, warnings: activeWarnings, open: openWarnings)
-            } else if isShown(card) {
-                CardView(card: card, forecast: forecast, edit: { editing = card.kind }) { value in
-                    if let i = layout.cards.firstIndex(where: { $0.kind == card.kind }) { layout.cards[i].picked = value }
+        ForEach(CardSettings.rows(layout.cards.filter(isShown)), id: \.first?.kind) { row in
+            if row[0].kind == .alerts {
+                AlertsCard(card: row[0], warnings: activeWarnings, open: openWarnings)
+            } else if row[0].isTile {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(row) { cardView($0, forecast) }
+                    // A tile on its own keeps to its half.
+                    if row.count == 1 { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+            } else {
+                cardView(row[0], forecast)
             }
         }
 
@@ -115,6 +126,9 @@ struct TodayView: View {
             if forecast.usesDWDStations == true {
                 Link("Station data: Deutscher Wetterdienst, via Bright Sky", destination: URL(string: "https://brightsky.dev/")!)
                     .underline()
+            }
+            ForEach(forecast.notes ?? [], id: \.self) { note in
+                Text(note).font(.caption2).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             }
         }
         .font(.footnote).padding(.top, 4)

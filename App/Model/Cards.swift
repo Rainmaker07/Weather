@@ -63,6 +63,15 @@ enum CardKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// Whether the card can be shown as a small tile, two to a row.
+    var canBeTile: Bool {
+        switch self {
+        case .temperature, .precipitation, .wind, .uv, .humidity, .pressure, .cloudCover, .visibility,
+             .airQuality, .pollen, .sun, .moon, .tides, .stargazing: true
+        case .alerts, .rain, .hourly, .daily, .monthly, .history, .activities, .photography, .dataGrid: false
+        }
+    }
+
     var styles: [CardStyle] {
         switch self {
         case .temperature, .precipitation, .wind, .uv: [.details, .chart, .icons]
@@ -122,6 +131,7 @@ struct CardSettings: Codable, Equatable, Identifiable {
     var kind: CardKind
     var style = CardStyle.details
     var compact = false
+    var tile = false
     var temperature = TemperatureShown.actual
     var showProbability = true
     var showGusts = true
@@ -155,6 +165,21 @@ struct CardSettings: Codable, Equatable, Identifiable {
 
     var id: CardKind { kind }
 
+    var isTile: Bool { tile && kind.canBeTile }
+
+    /// The cards as rows of the Today screen: two small tiles that follow each other share one.
+    static func rows(_ cards: [CardSettings]) -> [[CardSettings]] {
+        var rows: [[CardSettings]] = []
+        for card in cards {
+            if card.isTile, let last = rows.last, last.count == 1, last[0].isTile {
+                rows[rows.count - 1].append(card)
+            } else {
+                rows.append([card])
+            }
+        }
+        return rows
+    }
+
     init(_ kind: CardKind) {
         self.kind = kind
         style = kind.styles.first ?? .details
@@ -167,7 +192,7 @@ struct CardSettings: Codable, Equatable, Identifiable {
         func read<T: Decodable>(_ key: CodingKeys, _ current: inout T) {
             if let found = try? values.decodeIfPresent(T.self, forKey: key) { current = found }
         }
-        read(.style, &style); read(.compact, &compact); read(.temperature, &temperature)
+        read(.style, &style); read(.compact, &compact); read(.tile, &tile); read(.temperature, &temperature)
         read(.showProbability, &showProbability); read(.showGusts, &showGusts)
         read(.showDewPoint, &showDewPoint); read(.points, &points)
         read(.showLine, &showLine); read(.lineColor, &lineColor); read(.lineOnIcon, &lineOnIcon)

@@ -9,6 +9,14 @@ struct CardView: View {
     var pick: ((HourValue) -> Void)?
 
     var body: some View {
+        if card.isTile {
+            TileCard(card: card, forecast: forecast, edit: edit)
+        } else {
+            full
+        }
+    }
+
+    private var full: some View {
         VStack(alignment: .leading, spacing: card.compact ? 8 : 12) {
             HStack {
                 Label(card.kind.title, systemImage: card.kind.icon)

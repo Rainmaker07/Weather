@@ -26,15 +26,22 @@ struct CardSettingsView: View {
                     if kind == .alerts {
                         AlertsCard(card: value, warnings: previewWarnings) {}
                     } else {
-                        CardView(card: value, forecast: forecast, pick: { card.wrappedValue.picked = $0 })
+                        HStack(spacing: 12) {
+                            CardView(card: value, forecast: forecast, pick: { card.wrappedValue.picked = $0 })
+                            if value.isTile { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
+                        }
                     }
                 }
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
         }
         Group {
-            Section("Appearance") {
-                if kind.styles.count > 3 {
+            Section {
+                if kind.canBeTile { Toggle("Small tile", isOn: card.tile) }
+                // A small tile has one look.
+                if value.isTile {
+                    EmptyView()
+                } else if kind.styles.count > 3 {
                     Picker("Style", selection: card.style) {
                         ForEach(kind.styles) { Text($0.name).tag($0) }
                     }
@@ -45,9 +52,13 @@ struct CardSettingsView: View {
                     }
                     .pickerStyle(.segmented)
                 }
-                Toggle("Compact", isOn: card.compact)
+                if !value.isTile { Toggle("Compact", isOn: card.compact) }
+            } header: {
+                Text("Appearance")
+            } footer: {
+                if value.isTile { Text("Two small tiles that follow each other in your card order share a row.") }
             }
-            options(card, value)
+            if !value.isTile || kind == .temperature { options(card, value) }
             if kind == .activities {
                 Section {
                     ForEach(value.activities) { choice in

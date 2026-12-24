@@ -1,4 +1,5 @@
 import UIKit
+import WeatherKit
 import XCTest
 @testable import Weathervane
 
@@ -22,6 +23,25 @@ final class WeatherTests: XCTestCase {
         for icon in AppIconChoice.allCases {
             XCTAssertNotNil(UIImage(named: "Preview" + icon.rawValue), icon.name)
         }
+    }
+
+    func testSmallTilesPairUp() {
+        func tile(_ kind: CardKind) -> CardSettings {
+            var card = CardSettings(kind)
+            card.tile = true
+            return card
+        }
+        // Hourly has no small form, so asking for one changes nothing.
+        let cards = [tile(.sun), tile(.moon), tile(.uv), tile(.hourly), tile(.wind), CardSettings(.daily), tile(.pollen)]
+        XCTAssertEqual(CardSettings.rows(cards).map { $0.map(\.kind) },
+                       [[.sun, .moon], [.uv], [.hourly], [.wind], [.daily], [.pollen]])
+    }
+
+    func testAppleWindyShowsTheSky() {
+        XCTAssertEqual(AppleWeather.code(.windy, cloudCover: 0), 0)
+        XCTAssertEqual(AppleWeather.code(.breezy, cloudCover: 0.5), 2)
+        XCTAssertEqual(AppleWeather.code(.windy, cloudCover: 1), 3)
+        XCTAssertNil(AppleWeather.code(.windy))
     }
 
     func testRainSummary() {
