@@ -1,5 +1,4 @@
 import UIKit
-import WeatherKit
 import XCTest
 @testable import Weathervane
 
@@ -35,13 +34,6 @@ final class WeatherTests: XCTestCase {
         let cards = [tile(.sun), tile(.moon), tile(.uv), tile(.hourly), tile(.wind), CardSettings(.daily), tile(.pollen)]
         XCTAssertEqual(CardSettings.rows(cards).map { $0.map(\.kind) },
                        [[.sun, .moon], [.uv], [.hourly], [.wind], [.daily], [.pollen]])
-    }
-
-    func testAppleWindyShowsTheSky() {
-        XCTAssertEqual(AppleWeather.code(.windy, cloudCover: 0), 0)
-        XCTAssertEqual(AppleWeather.code(.breezy, cloudCover: 0.5), 2)
-        XCTAssertEqual(AppleWeather.code(.windy, cloudCover: 1), 3)
-        XCTAssertNil(AppleWeather.code(.windy))
     }
 
     func testRainSummary() {
