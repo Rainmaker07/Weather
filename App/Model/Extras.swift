@@ -144,6 +144,13 @@ enum LineColor: String, Codable, CaseIterable, Identifiable {
 }
 
 extension Forecast {
+    /// The kinds of pollen there is a figure for.
+    var pollenLevels: [(kind: PollenKind, level: PollenLevel)] {
+        PollenKind.allCases.compactMap { kind in
+            pollen?.amount(kind).map { (kind, PollenLevel(grains: $0, kind: kind)) }
+        }
+    }
+
     func hours(on date: Date) -> [Hour] {
         guard let day = calendar.dateInterval(of: .day, for: date) else { return [] }
         return hours.filter { $0.start >= day.start && $0.start < day.end }

@@ -4,8 +4,7 @@ import WeatherKit
 /// Apple Weather through WeatherKit. Needs the WeatherKit entitlement, so it only works in a signed build.
 enum AppleWeather {
     static func data(for place: Place, timeZone: TimeZone) async throws -> SourceData {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        let calendar = Calendars.inZone(timeZone.identifier)
         let start = calendar.startOfDay(for: .now)
         let end = calendar.date(byAdding: .day, value: 10, to: start)!
         let location = CLLocation(latitude: place.queryLatitude, longitude: place.queryLongitude)

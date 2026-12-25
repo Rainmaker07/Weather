@@ -62,12 +62,7 @@ struct DayPart: Identifiable {
     var hours: [Forecast.Hour]
     var id: Date { hours[0].start }
 
-    var code: Int {
-        let codes = hours.map(\.code)
-        // Rain or snow anywhere in the stretch matters more than the usual sky.
-        if let wet = codes.filter({ $0 >= 51 }).max() { return wet }
-        return Dictionary(grouping: codes, by: { $0 }).max { ($0.value.count, $0.key) < ($1.value.count, $1.key) }?.key ?? 3
-    }
+    var code: Int { Conditions.overall(hours.map(\.code)) ?? 3 }
     var isDay: Bool { hours.filter(\.isDay).count * 2 >= hours.count }
     var precipitation: Double { hours.map(\.precipitation).reduce(0, +) }
     var probability: Int { hours.map(\.probability).max() ?? 0 }

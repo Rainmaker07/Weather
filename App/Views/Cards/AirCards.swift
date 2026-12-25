@@ -28,15 +28,8 @@ struct PollenCard: View {
     var forecast: Forecast
     var compact: Bool
 
-    private var rows: [(kind: PollenKind, level: PollenLevel)] {
-        guard let pollen = forecast.pollen else { return [] }
-        return PollenKind.allCases.compactMap { kind in
-            pollen.amount(kind).map { (kind, PollenLevel(grains: $0, kind: kind)) }
-        }
-    }
-
     var body: some View {
-        let rows = rows
+        let rows = forecast.pollenLevels
         if let highest = rows.map(\.level).max() {
             VStack(alignment: .leading, spacing: compact ? 6 : 10) {
                 if compact { Text(highest.name).font(.system(.title2, design: .rounded, weight: .heavy)) }

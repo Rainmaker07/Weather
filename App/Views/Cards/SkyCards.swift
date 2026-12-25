@@ -40,17 +40,16 @@ struct SunCard: View {
 
     var body: some View {
         let now = Date.now
-        let midnight = forecast.calendar.startOfDay(for: now)
-        let day = Sky.sunDay(from: midnight, lat: place.latitude, lon: place.longitude)
-        let next = nextEvent(after: now, today: day, midnight: midnight)
+        let day = forecast.sunDay(at: place, now: now)
+        let next = forecast.nextSunEvent(at: place, today: day, now: now)
         if compact {
             HStack(spacing: 16) {
-                SunArc(fraction: fraction(day, now)).frame(width: 80, height: 40)
+                SunArc(fraction: day.fraction(at: now)).frame(width: 80, height: 40)
                 Headline(value: next.date.map(forecast.clock) ?? "–", note: next.name, compact: true)
             }
         } else {
             VStack(spacing: 8) {
-                SunArc(fraction: fraction(day, now)).frame(height: 100).padding(.horizontal, 24)
+                SunArc(fraction: day.fraction(at: now)).frame(height: 100).padding(.horizontal, 24)
                 ValueRow(label: "Sunrise", value: day.sunrise.map(forecast.clock) ?? "–")
                 ValueRow(label: "Sunset", value: day.sunset.map(forecast.clock) ?? "–")
                 ValueRow(label: "Solar noon", value: day.noon.map(forecast.clock) ?? "–")
@@ -60,35 +59,31 @@ struct SunCard: View {
             }
         }
     }
-
-    /// How far the sun is from sunrise to sunset; nil while it is down.
-    fileprivate func fraction(_ day: Sky.SunDay, _ now: Date) -> Double? {
-        guard let rise = day.sunrise, let set = day.sunset, set > rise, now >= rise, now <= set else { return nil }
-        return now.timeIntervalSince(rise) / set.timeIntervalSince(rise)
-    }
-
-    fileprivate func nextEvent(after now: Date, today: Sky.SunDay, midnight: Date) -> (name: String, date: Date?) {
-        if let rise = today.sunrise, rise > now { return ("Sunrise", rise) }
-        if let set = today.sunset, set > now { return ("Sunset", set) }
-        let tomorrow = Sky.sunDay(from: midnight.addingTimeInterval(86400), lat: place.latitude, lon: place.longitude)
-        return ("Sunrise tomorrow", tomorrow.sunrise)
-    }
 }
 
 extension Forecast {
+    /// `offset` 1 is tomorrow.
+    func sunDay(at place: Place, now: Date, offset: Int = 0) -> Sky.SunDay {
+        let day = calendar.date(byAdding: .day, value: offset, to: now) ?? now
+        return Sky.sunDay(from: calendar.startOfDay(for: day), lat: place.latitude, lon: place.longitude)
+    }
+
+    func nextSunEvent(at place: Place, today: Sky.SunDay, now: Date) -> (name: String, date: Date?) {
+        if let rise = today.sunrise, rise > now { return ("Sunrise", rise) }
+        if let set = today.sunset, set > now { return ("Sunset", set) }
+        return ("Sunrise tomorrow", sunDay(at: place, now: now, offset: 1).sunrise)
+    }
+
     /// What the small sun tile shows: the next sunrise or sunset, and the other one.
     func sunTile(at place: Place?, now: Date = .now) -> (name: String, time: String, fraction: Double?, other: String)? {
         guard let place else { return nil }
-        let midnight = calendar.startOfDay(for: now)
-        let day = Sky.sunDay(from: midnight, lat: place.latitude, lon: place.longitude)
-        let card = SunCard(forecast: self, place: place, compact: true)
-        let next = card.nextEvent(after: now, today: day, midnight: midnight)
+        let day = sunDay(at: place, now: now)
+        let next = nextSunEvent(at: place, today: day, now: now)
         let isSunset = next.name == "Sunset"
         // After sunset, both belong to tomorrow.
-        let shownDay = next.name == "Sunrise tomorrow"
-            ? Sky.sunDay(from: midnight.addingTimeInterval(86400), lat: place.latitude, lon: place.longitude) : day
+        let shownDay = next.name == "Sunrise tomorrow" ? sunDay(at: place, now: now, offset: 1) : day
         let other = isSunset ? shownDay.sunrise : shownDay.sunset
-        return (isSunset ? "Sunset" : "Sunrise", next.date.map(clock) ?? "–", card.fraction(day, now),
+        return (isSunset ? "Sunset" : "Sunrise", next.date.map(clock) ?? "–", day.fraction(at: now),
                 "\(isSunset ? "Sunrise" : "Sunset"): \(other.map(clock) ?? "–")")
     }
 }
@@ -225,11 +220,9 @@ struct PhotographyCard: View {
 
     var body: some View {
         let now = Date.now
-        let midnight = forecast.calendar.startOfDay(for: now)
-        let today = windows(Sky.sunDay(from: midnight, lat: place.latitude, lon: place.longitude))
+        let today = windows(forecast.sunDay(at: place, now: now))
         if compact {
-            let tomorrow = windows(Sky.sunDay(from: midnight.addingTimeInterval(86400),
-                                              lat: place.latitude, lon: place.longitude))
+            let tomorrow = windows(forecast.sunDay(at: place, now: now, offset: 1))
             if let next = (today + tomorrow).first(where: { ($0.time?.end ?? .distantPast) > now }) {
                 row(next, "\(next.part) \(next.name)")
             } else {
@@ -270,7 +263,7 @@ struct StargazingCard: View {
     var compact: Bool
 
     var body: some View {
-        let tonight = tonight()
+        let tonight = forecast.tonight(at: place)
         HStack(spacing: 14) {
             Image(systemName: "moon.stars.fill").font(compact ? .body : .title2).foregroundStyle(.white)
                 .frame(width: compact ? 36 : 56, height: compact ? 36 : 56)
@@ -289,14 +282,16 @@ struct StargazingCard: View {
             }
         }
     }
+}
 
+extension Forecast {
     /// The best hour of the coming night (from noon today to noon tomorrow, or what is left of it).
-    func tonight(now: Date = .now) -> (score: Double, time: Date)? {
-        let midnight = forecast.calendar.startOfDay(for: now)
+    func tonight(at place: Place, now: Date = .now) -> (score: Double, time: Date)? {
+        let midnight = calendar.startOfDay(for: now)
         // Before 5 in the morning, "tonight" is still the night that is under way.
-        let early = forecast.calendar.component(.hour, from: now) < 5
+        let early = calendar.component(.hour, from: now) < 5
         let noon = midnight.addingTimeInterval(early ? -12 * 3600 : 12 * 3600)
-        let night = forecast.upcomingHours(from: now, count: 48)
+        let night = upcomingHours(from: now, count: 48)
             .filter { $0.start >= noon && $0.start < noon.addingTimeInterval(86400) }
             .filter {
                 Sky.sunAltitude($0.start.addingTimeInterval(1800), lat: place.latitude, lon: place.longitude) < Sky.dark

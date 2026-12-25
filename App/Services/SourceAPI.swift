@@ -9,6 +9,7 @@ extension OpenMeteo {
             "hourly": "temperature_2m,weather_code,precipitation,precipitation_probability,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,visibility",
             "daily": "weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max,precipitation_sum",
             "timezone": "auto", "timeformat": "unixtime", "forecast_days": "10",
+            "past_days": "1",  // As in the main forecast, so the two are not mixed just after midnight.
         ])
         return try decodeSource(data)
     }
@@ -92,15 +93,14 @@ extension BrightSky {
 
     /// DWD station readings and forecasts. Only covers Germany and its surroundings.
     static func data(for place: Place, timeZone: TimeZone) async throws -> SourceData {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        let calendar = Calendars.inZone(timeZone.identifier)
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.timeZone = timeZone
         day.dateFormat = "yyyy-MM-dd"
         let query = ["lat": String(place.queryLatitude), "lon": String(place.queryLongitude), "tz": timeZone.identifier]
         let range = query.merging([
-            "date": day.string(from: .now),
+            "date": day.string(from: calendar.date(byAdding: .day, value: -1, to: .now)!),
             "last_date": day.string(from: calendar.date(byAdding: .day, value: 10, to: .now)!),
         ]) { a, _ in a }
 
@@ -148,12 +148,9 @@ extension BrightSky {
         for (date, hours) in result.hoursByDay(calendar) {
             let temperatures = hours.compactMap(\.temperature)
             guard temperatures.count >= 20 else { continue }  // A part day would give a wrong high or low.
-            let codes = hours.compactMap(\.code)
-            let wet = codes.filter { $0 >= 51 }
-            let usual = Dictionary(grouping: codes, by: { $0 }).max { ($0.value.count, $0.key) < ($1.value.count, $1.key) }?.key
             let rain = hours.compactMap(\.precipitation)
             result.days[date] = .init(
-                code: wet.max() ?? usual, low: temperatures.min(), high: temperatures.max(),
+                code: Conditions.overall(hours.compactMap(\.code)), low: temperatures.min(), high: temperatures.max(),
                 precipitation: rain.isEmpty ? nil : rain.reduce(0, +),
                 probability: hours.compactMap(\.probability).max())
         }

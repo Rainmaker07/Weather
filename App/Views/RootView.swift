@@ -38,10 +38,7 @@ struct RootView: View {
         }
     }
 
-    private var warningCount: Int {
-        guard case .loaded(let list) = store.warnings else { return 0 }
-        return list.filter { $0.isActive(at: .now) }.count
-    }
+    private var warningCount: Int { store.warnings.active(at: .now).count }
 }
 
 struct WelcomeView: View {

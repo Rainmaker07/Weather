@@ -117,6 +117,25 @@ struct Forecast: Codable, Equatable {
         Array(hours.lazy.filter { $0.start.addingTimeInterval(3600) > now }.prefix(count))
     }
 
+    /// Fetched within ten minutes and within the current hour, so "Now" is right.
+    func isRecent(at now: Date = .now) -> Bool {
+        let hour = calendar.dateInterval(of: .hour, for: now)?.start ?? now
+        return fetchedAt >= hour && now.timeIntervalSince(fetchedAt) < 600
+    }
+
+    /// Once the last reading is over an hour old, the forecast for this hour is a better guess at the weather now.
+    func broughtUpToDate(at now: Date = .now) -> Forecast {
+        guard now.timeIntervalSince(fetchedAt) > 3600, let hour = hour(at: now), hour.start <= now else { return self }
+        var result = self
+        let c = current
+        result.current = Current(
+            temperature: hour.temperature, feelsLike: hour.feelsLike ?? hour.temperature, humidity: hour.humidity ?? c.humidity,
+            code: hour.code, isDay: hour.isDay, windSpeed: hour.windSpeed ?? c.windSpeed,
+            windDirection: hour.windDirection ?? c.windDirection, windGusts: hour.windGusts ?? c.windGusts,
+            uv: hour.uv, pressure: hour.pressure, cloudCover: hour.cloudCover, visibility: hour.visibility)
+        return result
+    }
+
     /// Days from today on, so a saved forecast never shows yesterday as today.
     func upcomingDays(from now: Date = .now) -> [Day] {
         let today = calendar.startOfDay(for: now)
@@ -143,4 +162,12 @@ enum WarningsState: Equatable {
     case loaded([WeatherWarning])
     case outsideGermany
     case failed
+
+    /// The warnings in force or still to come.
+    func active(at now: Date) -> [WeatherWarning] {
+        guard case .loaded(let all) = self else { return [] }
+        return all.filter { $0.isActive(at: now) }
+    }
+
+    func hasActive(at now: Date) -> Bool { !active(at: now).isEmpty }
 }

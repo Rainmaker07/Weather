@@ -122,6 +122,13 @@ enum Sky {
             guard let sunrise, let sunset, sunset > sunrise else { return nil }
             return sunset.timeIntervalSince(sunrise)
         }
+
+        /// How far the sun is from sunrise to sunset; nil while it is down.
+        func fraction(at now: Date) -> Double? {
+            guard let sunrise, let daylight else { return nil }
+            let part = now.timeIntervalSince(sunrise) / daylight
+            return (0...1).contains(part) ? part : nil
+        }
     }
 
     /// The day that starts at `midnight`.

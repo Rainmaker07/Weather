@@ -47,6 +47,12 @@ enum Conditions {
 
     static func isSnow(_ code: Int) -> Bool { (71...77).contains(code) || code == 85 || code == 86 }
 
+    /// One code for a stretch of time: rain or snow anywhere in it matters more than the usual sky.
+    static func overall(_ codes: [Int]) -> Int? {
+        codes.filter { $0 >= 51 }.max()
+            ?? Dictionary(grouping: codes, by: { $0 }).max { ($0.value.count, $0.key) < ($1.value.count, $1.key) }?.key
+    }
+
     static func compass(_ degrees: Double) -> String {
         let names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
         let turn = (degrees.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)

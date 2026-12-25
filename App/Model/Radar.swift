@@ -44,10 +44,10 @@ struct Radar: Equatable {
         if !wet.contains(true) { return "Clear for the hour." }
         if first.rate > 0 {
             guard let dry = points.first(where: { $0.rate == 0 }) else { return "Rain for the whole hour." }
-            return "Rain stopping in \(Int(dry.minutes.rounded())) min."
+            return "Rain stopping in \(max(Int(dry.minutes.rounded()), 1)) min."
         }
         let start = points.first { $0.rate > 0 }!
-        return "Rain starting in \(Int(start.minutes.rounded())) min."
+        return "Rain starting in \(max(Int(start.minutes.rounded()), 1)) min."
     }
 }
 

@@ -157,7 +157,7 @@ struct TileCard: View {
             }
         case .stargazing:
             if let place = store.place {
-                if let tonight = StargazingCard(forecast: forecast, place: place, compact: true).tonight() {
+                if let tonight = forecast.tonight(at: place) {
                     big(ActivityRules.rating(tonight.score))
                     picture {
                         Image(systemName: "moon.stars.fill").foregroundStyle(.white)
@@ -175,9 +175,7 @@ struct TileCard: View {
 
     @ViewBuilder
     private var pollen: some View {
-        let rows: [(kind: PollenKind, level: PollenLevel)] = PollenKind.allCases.compactMap { kind in
-            forecast.pollen?.amount(kind).map { (kind, PollenLevel(grains: $0, kind: kind)) }
-        }
+        let rows = forecast.pollenLevels
         if let highest = rows.map(\.level).max() {
             big(highest.name)
             VStack(spacing: 6) {

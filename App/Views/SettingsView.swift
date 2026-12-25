@@ -20,43 +20,30 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Group {
-                Section {
-                    Button { showsBackgrounds = true } label: {
-                        HStack {
-                            Text("Background")
-                            Spacer()
-                            Text(background.name).foregroundStyle(Palette.muted)
-                            Image(systemName: "chevron.right").foregroundStyle(Palette.muted)
+                    Section {
+                        row("Background", background.name) { showsBackgrounds = true }
+                        row("App icon") { showsIcons = true }
+                    }
+                    Section {
+                        Picker("Use for everything", selection: $store.choices.everything) {
+                            if store.choices.everything == nil { Text("Mixed").tag(WeatherSource?.none) }
+                            ForEach(WeatherSource.allCases) { Text($0.name).tag(WeatherSource?.some($0)) }
                         }
                     }
-                    Button { showsIcons = true } label: {
-                        HStack {
-                            Text("App icon")
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(Palette.muted)
+                    Section {
+                        ForEach(SourceChoices.groups, id: \.title) { group in
+                            picker(group.title, $store.choices[dynamicMember: group.path])
                         }
+                    } header: {
+                        Text("Mix and match")
+                    } footer: {
+                        Text("DWD stations only cover Germany and nearby. Where a source has no value, Automatic fills the gap and the Today screen says so.")
                     }
-                }
-                Section {
-                    Picker("Use for everything", selection: $store.choices.everything) {
-                        if store.choices.everything == nil { Text("Mixed").tag(WeatherSource?.none) }
-                        ForEach(WeatherSource.allCases) { Text($0.name).tag(WeatherSource?.some($0)) }
+                    Section("Only one source") {
+                        LabeledContent("Air quality", value: "Open-Meteo")
+                        LabeledContent("UV, sunrise, sunset", value: "Open-Meteo")
+                        LabeledContent("Warnings", value: "DWD")
                     }
-                }
-                Section {
-                    ForEach(SourceChoices.groups, id: \.title) { group in
-                        picker(group.title, $store.choices[dynamicMember: group.path])
-                    }
-                } header: {
-                    Text("Mix and match")
-                } footer: {
-                    Text("DWD stations only cover Germany and nearby. Where a source has no value, Automatic fills the gap and the Today screen says so.")
-                }
-                Section("Only one source") {
-                    LabeledContent("Air quality", value: "Open-Meteo")
-                    LabeledContent("UV, sunrise, sunset", value: "Open-Meteo")
-                    LabeledContent("Warnings", value: "DWD")
-                }
                 }
                 .listRowBackground(Palette.deep)
             }
@@ -68,6 +55,17 @@ struct SettingsView: View {
             .navigationDestination(isPresented: $showsBackgrounds) { BackgroundView() }
         }
         .foregroundStyle(.primary)
+    }
+
+    private func row(_ title: String, _ value: String = "", open: @escaping () -> Void) -> some View {
+        Button(action: open) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(value).foregroundStyle(Palette.muted)
+                Image(systemName: "chevron.right").foregroundStyle(Palette.muted)
+            }
+        }
     }
 
     private func picker(_ title: String, _ selection: Binding<WeatherSource>) -> some View {

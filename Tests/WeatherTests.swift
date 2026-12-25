@@ -102,6 +102,68 @@ final class WeatherTests: XCTestCase {
         }
     }
 
+    /// Without a connection, a saved forecast moves on with the clock.
+    func testOldForecastIsBroughtUpToDate() {
+        var later = hour(5, code: 61)
+        later.temperature = 9
+        later.feelsLike = 7
+        later.pressure = 1001
+        let forecast = Forecast(fetchedAt: t0, timeZoneID: "Europe/Berlin",
+                                current: .init(temperature: 1, feelsLike: -2, humidity: 80, code: 3, isDay: true,
+                                               windSpeed: 10, windDirection: 180, windGusts: 20),
+                                hours: (0..<5).map { hour($0) } + [later], days: [], airQualityIndex: nil)
+        XCTAssertEqual(forecast.broughtUpToDate(at: t0.addingTimeInterval(1800)), forecast)
+        let moved = forecast.broughtUpToDate(at: t0.addingTimeInterval(5.5 * 3600))
+        XCTAssertEqual(moved.current.temperature, 9)
+        XCTAssertEqual(moved.current.feelsLike, 7)
+        XCTAssertEqual(moved.current.code, 61)
+        XCTAssertEqual(moved.current.pressure, 1001)
+        XCTAssertEqual(moved.current.humidity, 80, "Not in the hourly values, so the last reading stays")
+        XCTAssertEqual(moved.fetchedAt, t0)
+        // Past the end of the forecast there is nothing better than the last reading.
+        XCTAssertEqual(forecast.broughtUpToDate(at: t0.addingTimeInterval(9 * 3600)), forecast)
+
+        XCTAssertTrue(forecast.isRecent(at: t0.addingTimeInterval(300)))
+        XCTAssertFalse(forecast.isRecent(at: t0.addingTimeInterval(700)))
+        var before = forecast
+        before.fetchedAt = t0.addingTimeInterval(-60)
+        XCTAssertFalse(before.isRecent(at: t0.addingTimeInterval(60)), "A new hour has begun")
+    }
+
+    /// One source's pressure now must not be compared with another's three hours ago.
+    func testPressureChangeStaysWithinOneSource() {
+        var earlier = hour(-3)
+        earlier.pressure = 1000
+        var base = Forecast(fetchedAt: t0, timeZoneID: "Europe/Berlin",
+                            current: .init(temperature: 1, feelsLike: -2, humidity: 80, code: 3, isDay: true,
+                                           windSpeed: 10, windDirection: 180, windGusts: 20),
+                            hours: [earlier, hour(-2), hour(-1), hour(0)], days: [], airQualityIndex: nil)
+        base.current.pressure = 1000.5
+        var choices = SourceChoices()
+        XCTAssertEqual(base.applying(choices, [:], now: t0).pressureDifference(from: t0), 0.5)
+        choices.pressure = .apple
+        XCTAssertEqual(base.applying(choices, [:], now: t0).pressureDifference(from: t0), 0.5, "Apple failed: all automatic")
+        var apple = SourceData()
+        apple.current.pressure = 1004
+        XCTAssertNil(base.applying(choices, [.apple: apple], now: t0).pressureDifference(from: t0))
+        apple.hours[earlier.start] = .init(pressure: 1001)
+        XCTAssertEqual(base.applying(choices, [.apple: apple], now: t0).pressureDifference(from: t0), 3)
+    }
+
+    func testActiveWarnings() {
+        let over = WeatherWarning(id: "a", title: "", text: "", onset: t0, expires: t0.addingTimeInterval(60))
+        let open = WeatherWarning(id: "b", title: "", text: "", onset: t0)
+        XCTAssertEqual(WarningsState.loaded([over, open]).active(at: t0.addingTimeInterval(120)).map(\.id), ["b"])
+        XCTAssertFalse(WarningsState.loaded([over]).hasActive(at: t0.addingTimeInterval(120)))
+        XCTAssertFalse(WarningsState.failed.hasActive(at: t0))
+    }
+
+    func testOverallCondition() {
+        XCTAssertEqual(Conditions.overall([3, 3, 0, 61]), 61)
+        XCTAssertEqual(Conditions.overall([3, 0, 0]), 0)
+        XCTAssertNil(Conditions.overall([]))
+    }
+
     func testNearbyPlaces() {
         let berlin = Place(name: "", detail: "", latitude: 52.52, longitude: 13.40)
         let nextStreet = Place(name: "", detail: "", latitude: 52.521, longitude: 13.401)

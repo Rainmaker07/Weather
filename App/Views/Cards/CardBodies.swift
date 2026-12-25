@@ -43,19 +43,11 @@ struct Scale: View {
     }
 }
 
-/// Label on the left, value on the right.
 private struct Rows: View {
     var rows: [(String, String)]
     var body: some View {
         VStack(spacing: 6) {
-            ForEach(rows, id: \.0) { row in
-                HStack {
-                    Text(row.0).foregroundStyle(Palette.muted)
-                    Spacer(minLength: 8)
-                    Text(row.1).font(.system(.body, design: .rounded, weight: .bold))
-                }
-                .accessibilityElement(children: .combine)
-            }
+            ForEach(rows, id: \.0) { ValueRow(label: $0.0, value: $0.1) }
         }
     }
 }

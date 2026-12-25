@@ -20,8 +20,11 @@ struct WarningsView: View {
                 case .outsideGermany:
                     Text("Official warnings cover Germany only. For \(store.place?.name ?? "this place"), check the local weather service.")
                         .panel()
-                case .loaded(let all):
-                    let active = all.filter { $0.isActive(at: .now) }
+                case .loaded:
+                    let active = store.warnings.active(at: .now)
+                    if store.warningsFailed {
+                        Label("Couldn’t check for newer warnings. These may be out of date.", systemImage: "wifi.slash").panel()
+                    }
                     if active.isEmpty {
                         Label("No DWD warnings for \(store.place?.name ?? "this place").", systemImage: "checkmark.circle").panel()
                     }

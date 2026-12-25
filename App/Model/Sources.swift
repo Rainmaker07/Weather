@@ -170,6 +170,8 @@ extension Forecast {
             take(\.pressure, choices.pressure, "pressure") { $0.pressure.map { Optional($0) } }
             take(\.cloudCover, choices.cloudCover, "cloud cover") { $0.cloudCover.map { Optional($0) } }
             take(\.visibility, choices.visibility, "visibility") { $0.visibility.map { Optional($0) } }
+            // Two sources differ by more than the pressure changes, so a gap here must stay one.
+            if !report, let there = data[choices.pressure], there.hours[hour.start]?.pressure == nil { h.pressure = nil }
             return h
         }
 

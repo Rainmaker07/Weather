@@ -5,6 +5,8 @@ struct CardSettingsView: View {
     @Environment(WeatherStore.self) private var store
     @Environment(CardStore.self) private var layout
     var kind: CardKind
+    /// Its own, or the Edit button would also switch the list of cards behind this screen.
+    @State private var editMode = EditMode.inactive
 
     var body: some View {
         Form {
@@ -16,6 +18,7 @@ struct CardSettingsView: View {
         .background(Palette.ink.ignoresSafeArea())
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
+        .environment(\.editMode, $editMode)
     }
 
     @ViewBuilder
@@ -196,10 +199,8 @@ struct CardSettingsView: View {
 
     /// Today's warnings, or a made-up one so the styles can still be seen.
     private var previewWarnings: [WeatherWarning] {
-        if case .loaded(let all) = store.warnings {
-            let active = all.filter { $0.isActive(at: .now) }
-            if !active.isEmpty { return active }
-        }
+        let active = store.warnings.active(at: .now)
+        if !active.isEmpty { return active }
         return [WeatherWarning(id: "preview", title: "Example warning", text: "", onset: .now,
                                expires: .now.addingTimeInterval(1740)),
                 WeatherWarning(id: "preview2", title: "Wind", text: "", onset: .now)]

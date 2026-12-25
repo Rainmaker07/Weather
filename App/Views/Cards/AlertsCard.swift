@@ -9,11 +9,15 @@ struct AlertsCard: View {
     private static let red = Color(red: 0.83, green: 0.16, blue: 0.16)
 
     var body: some View {
-        // The most severe comes first.
-        if let first = warnings.first {
-            Button(action: open) { look(first, others: warnings.dropFirst().map(\.title)) }
-                .buttonStyle(.plain)
-                .accessibilityHint("Opens the Warnings tab")
+        // The time left has to count down while the app is open.
+        TimelineView(.everyMinute) { _ in
+            let active = warnings.filter { $0.isActive(at: .now) }
+            // The most severe comes first.
+            if let first = active.first {
+                Button(action: open) { look(first, others: active.dropFirst().map(\.title)) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens the Warnings tab")
+            }
         }
     }
 

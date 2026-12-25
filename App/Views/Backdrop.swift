@@ -55,6 +55,7 @@ final class BackdropView: UIView {
             let name = look.scene.picture(look.style)
             if name == pictureName { build(); return }
             pictureName = name
+            picture = nil  // Until the new one is there, what is on screen stays as it is.
             loading?.cancel()
             loading = Task { [weak self] in
                 // Decoded off the main thread, so that scrolling doesn't stutter.
@@ -323,6 +324,7 @@ private enum Sheet: Hashable {
         if let known = cache.object(forKey: key) { return known }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
+        format.preferredRange = .standard  // Else iPhones may keep twice the bytes for colours that aren't there.
         let image = UIGraphicsImageRenderer(size: size, format: format).image { sheet.draw($0.cgContext, size) }
         cache.setObject(image, forKey: key)
         return image

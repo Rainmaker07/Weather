@@ -1,19 +1,16 @@
 import CoreLocation
 
 enum LocationError: LocalizedError {
-    case denied, busy
-    var errorDescription: String? {
-        switch self {
-        case .denied: "Location is turned off for this app. Turn it on in Settings, or search for a place."
-        case .busy: "Still finding your location."
-        }
-    }
+    case denied
+    var errorDescription: String? { "Location is turned off for this app. Turn it on in Settings, or search for a place." }
 }
 
 @MainActor
 final class LocationProvider: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
-    private var waiting: CheckedContinuation<CLLocation, Error>?
+    /// Everyone who asked gets the same answer.
+    private var waiting: [CheckedContinuation<CLLocation, Error>] = []
+    private static let unnamed = "Current location"
 
     override init() {
         super.init()
@@ -25,23 +22,22 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
     func currentPlace(known: Place? = nil) async throws -> Place {
         let location = try await locate()
         let here = Place(name: "", detail: "", latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
-        if let known, known.isSameSpot(as: here) { return known }
+        if let known, known.name != Self.unnamed, known.isSameSpot(as: here) { return known }
         let mark = try? await CLGeocoder().reverseGeocodeLocation(location).first
-        return Place(name: mark?.locality ?? mark?.name ?? "Current location", detail: mark?.administrativeArea ?? "",
+        return Place(name: mark?.locality ?? mark?.name ?? Self.unnamed, detail: mark?.administrativeArea ?? "",
                      latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
                      isCurrentLocation: true)
     }
 
     private func locate() async throws -> CLLocation {
-        guard waiting == nil else { throw LocationError.busy }
-        return try await withCheckedThrowingContinuation { continuation in
-            waiting = continuation
-            proceed()
+        try await withCheckedThrowingContinuation { continuation in
+            waiting.append(continuation)
+            if waiting.count == 1 { proceed() }
         }
     }
 
     private func proceed() {
-        guard waiting != nil else { return }
+        guard !waiting.isEmpty else { return }
         switch manager.authorizationStatus {
         case .notDetermined: manager.requestWhenInUseAuthorization()
         case .authorizedWhenInUse, .authorizedAlways: manager.requestLocation()
@@ -50,8 +46,9 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
     }
 
     private func finish(_ result: Result<CLLocation, Error>) {
-        waiting?.resume(with: result)
-        waiting = nil
+        let all = waiting
+        waiting = []
+        all.forEach { $0.resume(with: result) }
     }
 
     // Core Location calls these on the main thread, where the manager was created.

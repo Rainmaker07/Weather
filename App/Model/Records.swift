@@ -194,7 +194,8 @@ final class RecordStore {
     }
 
     private func isOld(_ kind: CardKind, hours: Double) -> Bool {
-        fetched[kind].map { -$0.timeIntervalSinceNow > hours * 3600 } ?? true
+        // After midnight, "today" in the history is yesterday.
+        fetched[kind].map { -$0.timeIntervalSinceNow > hours * 3600 || !Calendar.current.isDateInToday($0) } ?? true
     }
 
     /// Ten years of daily records is a big request, so the result is kept for each place.

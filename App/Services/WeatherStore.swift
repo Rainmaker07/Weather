@@ -7,6 +7,8 @@ final class WeatherStore {
     private(set) var place: Place?
     private(set) var forecast: Forecast?
     private(set) var warnings: WarningsState = .loading
+    /// The last check failed. Warnings from an earlier one may still be on screen.
+    private(set) var warningsFailed = false
     private(set) var isLoading = false
     /// Set when the last attempt failed. An older forecast may still be on screen.
     private(set) var problem: String?
@@ -37,7 +39,7 @@ final class WeatherStore {
         guard let data = try? Data(contentsOf: Self.savedURL),
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         place = saved.place
-        forecast = saved.forecast
+        forecast = saved.forecast?.broughtUpToDate()
     }
 
     #if DEBUG
@@ -55,6 +57,7 @@ final class WeatherStore {
         if place?.isNear(newPlace) != true {
             forecast = nil
             warnings = .loading
+            warningsFailed = false
         }
         place = newPlace
         save()
@@ -80,10 +83,11 @@ final class WeatherStore {
         guard !usesSampleData, !isLoading, !isChecking, let place else { return }
         isChecking = true
         defer { isChecking = false }
-        if warnings != .failed, warnings != .loading, let forecast,
-           forecast.fetchedAt.timeIntervalSinceNow > -600 { return }
+        if !warningsFailed, warnings != .loading, let forecast, forecast.isRecent() { return }
+        // Shown until the new one arrives, or for longer without a connection.
+        if let newer = forecast?.broughtUpToDate(), newer != forecast { forecast = newer }
         if place.isCurrentLocation, let here = try? await location.currentPlace(known: place), self.place == place,
-           !here.isSameSpot(as: place) {
+           here != place {
             await select(here)
         } else {
             await refresh()
@@ -107,6 +111,8 @@ final class WeatherStore {
                               : Self.fetch(chosen.extra, for: place, timeZone: base.timeZone))
             forecastResult = base.applying(chosen, data)
         }
+        // An empty screen doesn't wait for the air quality and the warnings.
+        if forecast == nil, let forecastResult, place == self.place, chosen == choices { forecast = forecastResult }
         let air = try? await newAir
         let warningsResult = (try? await newWarnings) ?? .failed
 
@@ -114,7 +120,9 @@ final class WeatherStore {
         guard place == self.place, chosen == choices else { return }
         isLoading = false
         guard !Task.isCancelled else { return }
-        warnings = warningsResult
+        warningsFailed = warningsResult == .failed
+        // Warnings known to be in force don't disappear because a later check failed.
+        if !warningsFailed || !warnings.hasActive(at: .now) { warnings = warningsResult }
         if var fresh = forecastResult {
             fresh.airQualityIndex = air?.index
             fresh.pollen = air?.pollen

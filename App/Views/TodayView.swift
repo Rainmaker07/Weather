@@ -44,7 +44,13 @@ struct TodayView: View {
         }
         // Again when the place or the set of cards changes, and after each new forecast.
         .task(id: RecordsNeeded(place: store.place, kinds: layout.cards.map(\.kind),
-                                fetchedAt: store.forecast?.fetchedAt)) { await loadRecords() }
+                                fetchedAt: store.forecast?.fetchedAt)) {
+            // Then every few minutes: the rain radar ages faster than the forecast. Only what is old is fetched.
+            while !Task.isCancelled {
+                await loadRecords()
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
         .background(Backdrop(style: background, current: store.forecast?.current).ignoresSafeArea())
         .sheet(isPresented: $isArranging) { CardListView() }
         .sheet(item: $editing) { kind in
@@ -84,13 +90,10 @@ struct TodayView: View {
 
     /// Without the first, a failed check would look like "no warnings".
     private func notes(_ forecast: Forecast) -> [String] {
-        (store.warnings == .failed ? ["Couldn’t check for weather warnings."] : []) + (forecast.notes ?? [])
+        (store.warningsFailed ? ["Couldn’t check for weather warnings."] : []) + (forecast.notes ?? [])
     }
 
-    private var activeWarnings: [WeatherWarning] {
-        guard case .loaded(let all) = store.warnings else { return [] }
-        return all.filter { $0.isActive(at: .now) }
-    }
+    private var activeWarnings: [WeatherWarning] { store.warnings.active(at: .now) }
 
     private var cardsOnly: Bool {
         #if DEBUG
