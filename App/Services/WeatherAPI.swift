@@ -5,14 +5,14 @@ enum APIError: Error { case badStatus(Int), badData }
 enum HTTP {
     static let session: URLSession = {
         let config = URLSessionConfiguration.default
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil  // Every answer is wanted fresh, so none needs keeping.
         return URLSession(configuration: config)
     }()
 
     static func get(_ base: String, _ query: [String: String], timeout: TimeInterval = 12) async throws -> Data {
         var parts = URLComponents(string: base)!
         parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-        let request = URLRequest(url: parts.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        let request = URLRequest(url: parts.url!, timeoutInterval: timeout)
         do {
             return try await load(request)
         } catch where isPassing(error) {

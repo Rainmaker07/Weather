@@ -150,6 +150,46 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(base.applying(choices, [.apple: apple], now: t0).pressureDifference(from: t0), 3)
     }
 
+    /// A failed air quality check keeps the last figures for a while.
+    func testAirQualityOutlivesAFailedCheck() {
+        let empty = Forecast(fetchedAt: t0, timeZoneID: "Europe/Berlin",
+                             current: .init(temperature: 1, feelsLike: -2, humidity: 80, code: 3, isDay: true,
+                                            windSpeed: 10, windDirection: 180, windGusts: 20),
+                             hours: [], days: [], airQualityIndex: nil)
+        var earlier = empty
+        earlier.airQualityIndex = 34
+        earlier.airFetchedAt = t0
+        var soon = empty, late = empty
+        soon.keepAir(from: earlier, at: t0.addingTimeInterval(3600))
+        XCTAssertEqual(soon.airQualityIndex, 34)
+        XCTAssertEqual(soon.airFetchedAt, t0, "It doesn't get younger by being kept")
+        late.keepAir(from: earlier, at: t0.addingTimeInterval(4 * 3600))
+        XCTAssertNil(late.airQualityIndex)
+    }
+
+    func testSunProtection() throws {
+        let hours = (0..<6).map { i in
+            var hour = hour(i)
+            hour.uv = (2...3).contains(i) ? 4 : 1
+            return hour
+        }
+        let forecast = Forecast(fetchedAt: t0, timeZoneID: "UTC",
+                                current: .init(temperature: 1, feelsLike: -2, humidity: 80, code: 3, isDay: true,
+                                               windSpeed: 10, windDirection: 180, windGusts: 20),
+                                hours: hours, days: [], airQualityIndex: nil)
+        let span = try XCTUnwrap(forecast.sunProtection(from: t0))
+        XCTAssertEqual(span.start, t0.addingTimeInterval(2 * 3600))
+        XCTAssertEqual(span.end, t0.addingTimeInterval(4 * 3600))
+        XCTAssertNil(forecast.sunProtection(from: t0.addingTimeInterval(4.5 * 3600)))
+    }
+
+    func testFeelsLikeCardSaysSo() {
+        var card = CardSettings(.temperature)
+        XCTAssertEqual(card.title, "Temperature")
+        card.temperature = .feelsLike
+        XCTAssertEqual(card.title, "Feels like")
+    }
+
     func testActiveWarnings() {
         let over = WeatherWarning(id: "a", title: "", text: "", onset: t0, expires: t0.addingTimeInterval(60))
         let open = WeatherWarning(id: "b", title: "", text: "", onset: t0)
@@ -364,6 +404,7 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(summary([0, 0, 1]), "Rain starting in 10 min.")
         XCTAssertEqual(summary([1, 0, 0]), "Rain stopping in 5 min.")
         XCTAssertEqual(summary([1, 1]), "Rain for the whole hour.")
+        XCTAssertEqual(Radar.summary([.init(minutes: 0, rate: 1)], kind: "Snow"), "Snow for the whole hour.")
     }
 
     /// Talks to the real services, so a changed format is noticed. Only in the test job.

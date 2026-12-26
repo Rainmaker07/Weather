@@ -107,7 +107,7 @@ struct TodayView: View {
     private func content(_ forecast: Forecast) -> some View {
         if !cardsOnly { hero(forecast) }
 
-        if let problem = store.problem { Label(problem, systemImage: "wifi.slash").panel() }
+        if let problem = store.problem { Label(problem, systemImage: "exclamationmark.circle").panel() }
         ForEach(CardSettings.rows(layout.cards.filter(isShown)), id: \.first?.kind) { row in
             if row[0].kind == .alerts {
                 AlertsCard(card: row[0], warnings: activeWarnings, open: openWarnings)

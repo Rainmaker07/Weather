@@ -26,7 +26,8 @@ struct ActivitiesCard: View {
                                 airQuality: forecast.airQualityIndex, lat: place.latitude, lon: place.longitude)
         }
         let best = ActivityRules.best(scores).map { range -> String in
-            range.count == 1 ? "\(clocks[range.lowerBound])" : "\(clocks[range.lowerBound])-\(clocks[range.upperBound])"
+            // To the end of the last good hour, so that a single hour reads "13–14".
+            "\(clocks[range.lowerBound])–\((clocks[range.upperBound] + 1) % 24)"
         } ?? "–"
         return VStack(spacing: 6) {
             HStack(spacing: 8) {

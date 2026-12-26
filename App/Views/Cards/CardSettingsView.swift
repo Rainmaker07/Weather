@@ -74,11 +74,7 @@ struct CardSettingsView: View {
                     .onMove { card.wrappedValue.activities.move(fromOffsets: $0, toOffset: $1) }
                     .onDelete { card.wrappedValue.activities.remove(atOffsets: $0) }
                 } header: {
-                    HStack {
-                        Text("Activities")
-                        Spacer()
-                        EditButton()
-                    }
+                    editable("Activities")
                 } footer: {
                     Text("Tap one to set how fussy to be. The times are a rough guide.")
                 }
@@ -91,10 +87,12 @@ struct CardSettingsView: View {
                 }
             }
             if kind == .dataGrid {
-                Section("Shown") {
+                Section {
                     ForEach(value.points) { Text($0.title) }
                         .onMove { card.wrappedValue.points.move(fromOffsets: $0, toOffset: $1) }
                         .onDelete { card.wrappedValue.points.remove(atOffsets: $0) }
+                } header: {
+                    editable("Shown")
                 }
                 Section("Add") {
                     ForEach(DataPoint.allCases.filter { !value.points.contains($0) }) { point in
@@ -176,6 +174,14 @@ struct CardSettingsView: View {
             Section { Toggle("Show dew point", isOn: card.showDewPoint) }
         default:
             EmptyView()
+        }
+    }
+
+    private func editable(_ title: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            EditButton()
         }
     }
 

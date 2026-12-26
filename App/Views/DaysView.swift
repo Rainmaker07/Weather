@@ -9,7 +9,7 @@ struct DaysView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Ten days").font(.system(.largeTitle, design: .rounded, weight: .heavy))
                 if let forecast = store.forecast {
-                    if let problem = store.problem { Label(problem, systemImage: "wifi.slash").panel() }
+                    if let problem = store.problem { Label(problem, systemImage: "exclamationmark.circle").panel() }
                     // The same look as the daily card on Today, always with all the days.
                     DailyCard(forecast: forecast, card: layout.cards.first { $0.kind == .daily } ?? CardSettings(.daily),
                               count: 10)

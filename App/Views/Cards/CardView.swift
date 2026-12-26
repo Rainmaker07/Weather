@@ -19,7 +19,7 @@ struct CardView: View {
     private var full: some View {
         VStack(alignment: .leading, spacing: card.compact ? 8 : 12) {
             HStack {
-                Label(card.kind.title, systemImage: card.kind.icon)
+                Label(card.title, systemImage: card.kind.icon)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted)
                 Spacer()
                 if let edit {

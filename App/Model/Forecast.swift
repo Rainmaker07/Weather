@@ -105,6 +105,8 @@ struct Forecast: Codable, Equatable {
     var days: [Day]
     var airQualityIndex: Int?
     var pollen: Pollen?
+    /// When the two above were fetched. Nil in older saved forecasts.
+    var airFetchedAt: Date?
     /// Where a chosen source couldn't be used. Optional so that older saved forecasts still load.
     var notes: [String]?
     var usesDWDStations: Bool?
@@ -134,6 +136,14 @@ struct Forecast: Codable, Equatable {
             windDirection: hour.windDirection ?? c.windDirection, windGusts: hour.windGusts ?? c.windGusts,
             uv: hour.uv, pressure: hour.pressure, cloudCover: hour.cloudCover, visibility: hour.visibility)
         return result
+    }
+
+    /// Takes over the air quality and pollen of an earlier forecast, unless they are too old to mean anything.
+    mutating func keepAir(from earlier: Forecast?, at now: Date = .now) {
+        guard let earlier, let time = earlier.airFetchedAt, now.timeIntervalSince(time) < 3 * 3600 else { return }
+        airQualityIndex = earlier.airQualityIndex
+        pollen = earlier.pollen
+        airFetchedAt = time
     }
 
     /// Days from today on, so a saved forecast never shows yesterday as today.

@@ -38,16 +38,17 @@ struct Radar: Equatable {
             .map { Point(minutes: max($0.date.timeIntervalSince(now) / 60, 0), rate: rate($0)) }
     }
 
-    static func summary(_ points: [Point]) -> String {
+    /// The radar can't tell rain from snow, so `kind` comes from the forecast.
+    static func summary(_ points: [Point], kind: String = "Rain") -> String {
         guard let first = points.first else { return "No radar data for the coming hour." }
         let wet = points.map { $0.rate > 0 }
         if !wet.contains(true) { return "Clear for the hour." }
         if first.rate > 0 {
-            guard let dry = points.first(where: { $0.rate == 0 }) else { return "Rain for the whole hour." }
-            return "Rain stopping in \(max(Int(dry.minutes.rounded()), 1)) min."
+            guard let dry = points.first(where: { $0.rate <= 0 }) else { return "\(kind) for the whole hour." }
+            return "\(kind) stopping in \(max(Int(dry.minutes.rounded()), 1)) min."
         }
         let start = points.first { $0.rate > 0 }!
-        return "Rain starting in \(max(Int(start.minutes.rounded()), 1)) min."
+        return "\(kind) starting in \(max(Int(start.minutes.rounded()), 1)) min."
     }
 }
 

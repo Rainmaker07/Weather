@@ -37,7 +37,7 @@ struct TileCard: View {
         switch card.kind {
         case .sun: forecast.sunTile(at: store.place)?.name ?? card.kind.title
         case .uv: "UV"
-        default: card.kind.title
+        default: card.title
         }
     }
 
@@ -75,7 +75,9 @@ struct TileCard: View {
                 big("\(Int(uv.rounded()))")
                 word(Conditions.uv(uv), Palette.uv(uv))
                 picture { Scale(colors: [0, 3, 6, 8, 11].map { Palette.uv($0) }, position: uv / 11) }
-                note(forecast.sunProtectionEnds().map { "Protect until \(forecast.clock($0))" } ?? "No protection needed")
+                note(forecast.sunProtection().map {
+                    $0.start > .now ? "Protect \(forecast.span($0))" : "Protect until \(forecast.clock($0.end))"
+                } ?? "No protection needed")
             } else {
                 NoValue()
             }

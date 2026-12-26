@@ -165,6 +165,9 @@ struct CardSettings: Codable, Equatable, Identifiable {
 
     var id: CardKind { kind }
 
+    /// What stands above the card. Without this, "Temperature 5°" could be the feels-like one.
+    var title: String { kind == .temperature && temperature == .feelsLike ? temperature.name : kind.title }
+
     var isTile: Bool { tile && kind.canBeTile }
 
     /// The cards as rows of the Today screen: two small tiles that follow each other share one.

@@ -32,6 +32,7 @@ struct RainCard: View {
                         .frame(height: card.compact ? 180 : 260)
                     Button("Full screen") { isLarge = true }.font(.footnote)
                         .sheet(isPresented: $isLarge) { large(radar, place) }
+                        .onChange(of: isLarge) { _, isOpen in records.isRadarOpen = isOpen }
                 } else {
                     // "In 10 min" has to count down while the app is open.
                     TimelineView(.everyMinute) { _ in
@@ -57,7 +58,7 @@ struct RainCard: View {
 
     @ViewBuilder
     private func content(_ points: [Radar.Point]) -> some View {
-        let summary = Radar.summary(points)
+        let summary = Radar.summary(points, kind: isSnow ? "Snow" : "Rain")
         if card.style == .text {
             Label(summary, systemImage: points.contains { $0.rate > 0 } ? "drop.fill" : "drop")
                 .font(.system(card.compact ? .headline : .title3, design: .rounded, weight: .bold))
@@ -66,6 +67,8 @@ struct RainCard: View {
             chart(points).frame(height: height).accessibilityLabel(summary)
         }
     }
+
+    private var isSnow: Bool { forecast.upcomingHours(count: 2).contains { Conditions.isSnow($0.code) } }
 
     private var height: CGFloat {
         switch card.style {
@@ -107,7 +110,8 @@ struct RainCard: View {
             .chartXAxis {
                 AxisMarks(values: [0.0, 15, 30, 45, 60]) { value in
                     AxisGridLine()
-                    if let minutes = value.as(Double.self) {
+                    // The last one would not fit.
+                    if let minutes = value.as(Double.self), minutes < 60 {
                         AxisValueLabel { Text(minutes == 0 ? "Now" : "\(Int(minutes))m") }
                     }
                 }

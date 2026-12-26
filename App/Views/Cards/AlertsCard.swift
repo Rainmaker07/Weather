@@ -57,7 +57,7 @@ struct AlertsCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label(first.title, systemImage: "exclamationmark.triangle.fill")
                         .font(.system(.headline, design: .rounded, weight: .heavy)).foregroundStyle(Self.red)
-                    let note = [first.expires.map(expiry), others.isEmpty ? nil : "Also: \(others.joined(separator: ", "))."]
+                    let note = [timing(first), others.isEmpty ? nil : "Also: \(others.joined(separator: ", "))."]
                         .compactMap { $0 }.joined(separator: " ")
                     if !card.compact, !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(Palette.ink) }
                 }
@@ -68,12 +68,18 @@ struct AlertsCard: View {
         .multilineTextAlignment(.leading)
     }
 
-    private func expiry(_ date: Date) -> String {
+    /// When a warning starts, or, once it is in force, when it ends.
+    private func timing(_ warning: WeatherWarning) -> String? {
+        if warning.onset > .now { return moment("Starts", warning.onset, "in ") }
+        return warning.expires.map { moment("Expires", $0, "") }
+    }
+
+    private func moment(_ verb: String, _ date: Date, _ lead: String) -> String {
         let time = date.formatted(date: .omitted, time: .shortened)
         let minutes = Int(date.timeIntervalSinceNow / 60)
         let left = minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
         let day = Calendar.current.isDateInToday(date) ? "today"
             : date.formatted(.dateTime.weekday(.wide))
-        return "Expires at \(time) \(day) (\(left))."
+        return "\(verb) at \(time) \(day) (\(lead)\(left))."
     }
 }

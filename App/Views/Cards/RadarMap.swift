@@ -40,7 +40,8 @@ struct RadarMapView: View {
             let drawn = await Task.detached(priority: .userInitiated) { RadarPicture.images(data, around: spot) }.value
             guard !Task.isCancelled else { return }
             images = drawn
-            index = data.frames.lastIndex { $0.date <= .now } ?? 0
+            // Fresh pictures don't make a playing radar jump.
+            if !isPlaying { index = data.frames.lastIndex { $0.date <= .now } ?? 0 }
         }
         .task(id: isPlaying) {
             while isPlaying, !Task.isCancelled {

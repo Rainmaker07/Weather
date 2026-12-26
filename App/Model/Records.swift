@@ -104,6 +104,9 @@ final class RecordStore {
     private(set) var climate: Fetched<Climate> = .loading
     private(set) var radar: Fetched<Radar> = .loading
 
+    /// The full-screen radar belongs to its card, which therefore stays while the radar is open.
+    var isRadarOpen = false
+
     private var spot: Place?
     /// Goes up with each new spot, so that late answers for an earlier one are dropped.
     private var visit = 0
@@ -188,8 +191,8 @@ final class RecordStore {
     func showsRain(_ card: CardSettings) -> Bool {
         switch radar {
         case .absent: false
-        case .ready(let radar): card.alwaysShow || radar.nextHour().contains { $0.rate > 0 }
-        case .loading, .failed: card.alwaysShow
+        case .ready(let radar): card.alwaysShow || isRadarOpen || radar.nextHour().contains { $0.rate > 0 }
+        case .loading, .failed: card.alwaysShow || isRadarOpen
         }
     }
 

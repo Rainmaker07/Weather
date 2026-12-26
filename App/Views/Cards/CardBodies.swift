@@ -145,7 +145,10 @@ struct UVDetails: View {
 
     var body: some View {
         if let uv = forecast.current.uv {
-            let advice = forecast.sunProtectionEnds().map { "Use sun protection until \(forecast.clock($0))." }
+            let advice = forecast.sunProtection().map {
+                $0.start > .now ? "Use sun protection from \(forecast.clock($0.start)) to \(forecast.clock($0.end))."
+                    : "Use sun protection until \(forecast.clock($0.end))."
+            }
                 ?? "No sun protection needed for the rest of today."
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {

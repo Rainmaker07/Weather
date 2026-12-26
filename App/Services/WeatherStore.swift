@@ -25,9 +25,14 @@ final class WeatherStore {
     private var isChecking = false
     private let usesSampleData: Bool
 
+    /// Whether the warnings have been checked since the app started, or for this place.
+    private var hasCheckedWarnings = false
+
     private struct Saved: Codable {
         var place: Place
         var forecast: Forecast?
+        /// Optional: older saves lack them.
+        var warnings: [WeatherWarning]?
     }
 
     /// One at a time, so that the last save wins.
@@ -40,6 +45,9 @@ final class WeatherStore {
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         place = saved.place
         forecast = saved.forecast?.broughtUpToDate()
+        // Shown until the first check, and without a connection.
+        let known = WarningsState.loaded(saved.warnings ?? [])
+        if known.hasActive(at: .now) { warnings = known }
     }
 
     #if DEBUG
@@ -58,6 +66,7 @@ final class WeatherStore {
             forecast = nil
             warnings = .loading
             warningsFailed = false
+            hasCheckedWarnings = false
         }
         place = newPlace
         save()
@@ -83,16 +92,20 @@ final class WeatherStore {
         guard !usesSampleData, !isLoading, !isChecking, let place else { return }
         isChecking = true
         defer { isChecking = false }
-        if !warningsFailed, warnings != .loading, let forecast, forecast.isRecent() { return }
+        if !warningsFailed, hasCheckedWarnings, let forecast, forecast.isRecent() { return }
         // Shown until the new one arrives, or for longer without a connection.
         if let newer = forecast?.broughtUpToDate(), newer != forecast { forecast = newer }
+        // Finding the phone can take seconds. It is mostly where it was, so the forecast doesn't wait for that.
+        async let refreshed: Void = refresh()
         if place.isCurrentLocation, let here = try? await location.currentPlace(known: place), self.place == place,
            here != place {
             await select(here)
-        } else {
-            await refresh()
         }
+        await refreshed
     }
+
+    /// Something couldn't be fetched, so it is worth trying again soon.
+    var needsRetry: Bool { problem != nil || warningsFailed }
 
     func refresh() async {
         guard !usesSampleData, let place else { return }
@@ -121,18 +134,24 @@ final class WeatherStore {
         isLoading = false
         guard !Task.isCancelled else { return }
         warningsFailed = warningsResult == .failed
+        if !warningsFailed { hasCheckedWarnings = true }
         // Warnings known to be in force don't disappear because a later check failed.
         if !warningsFailed || !warnings.hasActive(at: .now) { warnings = warningsResult }
         if var fresh = forecastResult {
-            fresh.airQualityIndex = air?.index
-            fresh.pollen = air?.pollen
+            if let air {
+                fresh.airQualityIndex = air.index
+                fresh.pollen = air.pollen
+                fresh.airFetchedAt = .now
+            } else {
+                fresh.keepAir(from: forecast)
+            }
             forecast = fresh
             problem = nil
-            save()
         } else {
             problem = forecast == nil ? "Couldn’t load the forecast. Check your connection and try again."
                 : "Couldn’t update. Showing the last saved forecast."
         }
+        save()
     }
 
     /// A source that fails is left out of the result.
@@ -158,7 +177,7 @@ final class WeatherStore {
 
     private func save() {
         guard let place else { return }
-        let saved = Saved(place: place, forecast: forecast), url = Self.savedURL
+        let saved = Saved(place: place, forecast: forecast, warnings: warnings.active(at: .now)), url = Self.savedURL
         Self.disk.async {
             try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
             try? JSONEncoder().encode(saved).write(to: url, options: .atomic)

@@ -124,11 +124,12 @@ extension Forecast {
 
     var dewPoint: Double { Readings.dewPoint(temperature: current.temperature, humidity: current.humidity) }
 
-    /// The end of the last hour today that needs sun protection (UV 3 or more).
-    func sunProtectionEnds(from now: Date = .now) -> Date? {
-        upcomingHours(from: now)
-            .last { ($0.uv ?? 0).rounded() >= 3 && calendar.isDate($0.start, inSameDayAs: now) }?
-            .start.addingTimeInterval(3600)
+    /// From the first to the last hour of the rest of today that needs sun protection (UV 3 or more).
+    func sunProtection(from now: Date = .now) -> DateInterval? {
+        let strong = upcomingHours(from: now)
+            .filter { ($0.uv ?? 0).rounded() >= 3 && calendar.isDate($0.start, inSameDayAs: now) }
+        guard let first = strong.first, let last = strong.last else { return nil }
+        return DateInterval(start: max(first.start, now), end: last.start.addingTimeInterval(3600))
     }
 }
 
