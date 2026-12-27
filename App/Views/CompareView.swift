@@ -11,7 +11,16 @@ struct CompareView: View {
     enum Shown: String, CaseIterable, Identifiable {
         case temperature, rain, wind, cloud
         var id: String { rawValue }
-        var title: String { self == .cloud ? "Cloud" : rawValue.capitalized }
+        var title: String { self == .cloud ? "Cloud" : (self == .temperature ? "Temp" : rawValue.capitalized) }
+        /// What the table's figures are.
+        var figure: String {
+            switch self {
+            case .temperature: "Highest"
+            case .rain: "Total"
+            case .wind: "Top km/h"
+            case .cloud: "Average"
+            }
+        }
     }
 
     struct Line: Identifiable {
@@ -68,7 +77,7 @@ struct CompareView: View {
         .chartXAxis {
             AxisMarks(values: .stride(by: .hour, count: 12)) { value in
                 AxisGridLine()
-                if let date = value.as(Date.self) { AxisValueLabel { Text(forecast.when(date)) } }
+                if let date = value.as(Date.self) { AxisValueLabel { Text(forecast.clock(date)) } }
             }
         }
         .chartYScale(domain: .automatic(includesZero: shown != .temperature))
@@ -84,7 +93,7 @@ struct CompareView: View {
         let days = [today, calendar.date(byAdding: .day, value: 1, to: today)!]
         return Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
             GridRow {
-                Text("Highest").font(.caption).foregroundStyle(Palette.muted)
+                Text(shown.figure).font(.caption).foregroundStyle(Palette.muted)
                 Text("Today").font(.caption).foregroundStyle(Palette.muted)
                 Text("Tomorrow").font(.caption).foregroundStyle(Palette.muted)
             }

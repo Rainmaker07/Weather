@@ -18,10 +18,11 @@ struct WidgetGallery: View {
             .padding()
         }
         .background(Color.black.ignoresSafeArea())
+        .toolbar(.hidden, for: .tabBar)
     }
 
     private func box<V: View>(_ width: CGFloat, _ height: CGFloat, @ViewBuilder _ view: () -> V) -> some View {
-        view().padding(width > 100 ? 14 : 2).frame(width: width, height: height)
+        view().padding(height > 100 ? 14 : 4).frame(width: width, height: height)
             .foregroundStyle(Palette.foam)
             .background(LinearGradient(colors: Palette.sky(store.forecast?.current), startPoint: .top, endPoint: .bottom),
                         in: RoundedRectangle(cornerRadius: 22, style: .continuous))

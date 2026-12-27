@@ -163,7 +163,7 @@ struct TodayView: View {
         let pinned = !cardsOnly && shown.first?.kind == .alerts ? shown.first : nil
         VStack(spacing: 12) {
             header
-            if !cardsOnly { current(forecast) }
+            if !cardsOnly { current(forecast, roomy: pinned == nil) }
         }
         .contentShape(Rectangle())
         .simultaneousGesture(swipe)  // Scrolling up and down must still work from here.
@@ -226,10 +226,13 @@ struct TodayView: View {
     }
 
     @ViewBuilder
-    private func current(_ forecast: Forecast) -> some View {
+    private func current(_ forecast: Forecast, roomy: Bool) -> some View {
         let current = forecast.current
         CurrentWeather(current: current, day: forecast.upcomingDays().first)
-        if background == .plain {
+        // A warning needs this room, or the hours below it would not fit on the first screen.
+        if !roomy {
+            EmptyView()
+        } else if background == .plain {
             // Hidden from VoiceOver: the header above already names the condition.
             WeatherSymbol(code: current.code, isDay: current.isDay)
                 .font(.system(size: 100)).frame(height: 120)
