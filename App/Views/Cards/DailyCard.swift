@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The coming days, in one of four looks. Used on Today and on the Ten days tab.
 struct DailyCard: View {
+    @Environment(\.openDay) private var openDay
     var forecast: Forecast
     var card: CardSettings
     var count: Int
@@ -52,8 +53,12 @@ struct DailyCard: View {
         VStack(spacing: 0) {
             ForEach(entries) { entry in
                 row(entry)
+                    .contentShape(Rectangle())
+                    .onTapGesture { openDay?(entry.day.date) }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(spoken(entry))
+                    .accessibilityAddTraits(openDay == nil ? [] : .isButton)
+                    .accessibilityAction { openDay?(entry.day.date) }
                 if entry.id != entries.last?.id { Divider().overlay(Palette.track) }
             }
         }
@@ -118,6 +123,8 @@ struct DailyCard: View {
                         Text(entry.low.degrees).foregroundStyle(Palette.muted)
                         stacked(entry)
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture { openDay?(entry.day.date) }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(spoken(entry))
                 }
@@ -144,6 +151,8 @@ struct DailyCard: View {
                             WeatherSymbol(code: entry.day.code).font(.title3).frame(height: 26)
                         }
                         .frame(width: column)
+                        .contentShape(Rectangle())
+                        .onTapGesture { openDay?(entry.day.date) }
                     }
                 }
                 ZStack(alignment: .topLeading) {
@@ -181,7 +190,7 @@ struct DailyCard: View {
     private func values(_ entry: Entry) -> some View {
         if !card.compact, !card.dayValues.isEmpty {
             Text(card.dayValues.map { "\($0.short) \($0.text(entry.day, forecast))" }.joined(separator: "  ·  "))
-                .font(.caption).foregroundStyle(Palette.mint).frame(maxWidth: .infinity, alignment: .leading)
+                .font(.caption).foregroundStyle(Palette.muted).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -189,7 +198,7 @@ struct DailyCard: View {
     private func stacked(_ entry: Entry) -> some View {
         if !card.compact {
             ForEach(card.dayValues) { value in
-                Text(value.text(entry.day, forecast)).font(.caption).foregroundStyle(Palette.mint)
+                Text(value.text(entry.day, forecast)).font(.caption).foregroundStyle(Palette.muted)
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
         }

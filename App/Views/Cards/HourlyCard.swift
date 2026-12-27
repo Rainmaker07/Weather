@@ -221,7 +221,7 @@ struct HourlyCard: View {
     private func extras(_ entry: Entry) -> some View {
         if let hour = entry.hour, !card.compact {
             ForEach(values) { value in
-                Text(value.text(hour)).font(.footnote).foregroundStyle(Palette.mint).lineLimit(1)
+                Text(value.text(hour)).font(.footnote).foregroundStyle(Palette.muted).lineLimit(1)
                     .minimumScaleFactor(0.7).accessibilityLabel("\(value.title) \(value.text(hour))")
             }
         }

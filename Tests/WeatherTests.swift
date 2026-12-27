@@ -190,6 +190,91 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(card.title, "Feels like")
     }
 
+    func testLayoutsHaveEachCardOnce() {
+        for layout in CardLayout.allCases {
+            XCTAssertEqual(Set(layout.cards.map(\.kind)).count, layout.cards.count, layout.name)
+            for card in layout.cards where card.tile { XCTAssertTrue(card.kind.canBeTile, layout.name) }
+        }
+    }
+
+    func testPollenForecast() throws {
+        let json = #"""
+        {"last_update":"2027-04-10 11:00 Uhr","content":[
+          {"region_id":10,"region_name":"Nord","partregion_id":12,"partregion_name":"Geest",
+           "Pollen":{"Birke":{"today":"1","tomorrow":"2-3","dayafter_to":"-1"},"Graeser":{"today":"0","tomorrow":"0-1","dayafter_to":"0"}}},
+          {"region_id":50,"region_name":"Brandenburg und Berlin","partregion_id":-1,"partregion_name":"",
+           "Pollen":{"Birke":{"today":"3","tomorrow":"3","dayafter_to":"3"}}}]}
+        """#
+        let day = ISO8601DateFormatter()
+        let issued = day.date(from: "2027-04-10T12:00:00Z")!
+        let hamburg = try XCTUnwrap(PollenForecast.area(latitude: 53.55, longitude: 9.99))
+        XCTAssertEqual(hamburg.part, 12)
+        XCTAssertNil(PollenForecast.area(latitude: 51.5, longitude: -0.12))
+        let north = try XCTUnwrap(try PollenForecast.decode(Data(json.utf8), region: 10, part: 12, now: issued))
+        XCTAssertEqual(north.region, "Geest")
+        XCTAssertEqual(north.rows.map(\.plant), ["Birch", "Grass"])
+        XCTAssertEqual(north.rows[0].days, [1, 2.5, nil])
+        XCTAssertEqual(PollenForecast.name(north.rows[0].days[1]), "Med–high")
+        // Read a day later, "tomorrow" has become today.
+        let later = try XCTUnwrap(try PollenForecast.decode(Data(json.utf8), region: 10, part: 12,
+                                                             now: issued.addingTimeInterval(86400)))
+        XCTAssertEqual(later.rows[0].days, [2.5, nil, nil])
+        XCTAssertThrowsError(try PollenForecast.decode(Data(json.utf8), region: 10, part: 12,
+                                                       now: issued.addingTimeInterval(5 * 86400)), "Too old")
+        let berlin = try XCTUnwrap(try PollenForecast.decode(Data(json.utf8), region: 50, part: -1, now: issued))
+        XCTAssertEqual(berlin.region, "Brandenburg und Berlin")
+    }
+
+    func testCertaintyFromModelRuns() throws {
+        let start = 1_798_498_800  // Midnight in Berlin.
+        let times = (0..<24).map { start + $0 * 3600 }
+        let body: [String: Any] = [
+            "timezone": "Europe/Berlin",
+            "hourly": [
+                "time": times,
+                "temperature_2m": times.map { _ in 2.0 },
+                "temperature_2m_member01": times.map { _ in 4.0 },
+                "temperature_2m_member02": times.map { _ in 12.0 },
+                "precipitation": times.map { _ in 0.0 },
+                "precipitation_member01": times.map { _ in 0.1 },
+                "precipitation_member02": times.map { _ in 0.0 },
+            ] as [String: Any],
+        ]
+        let days = try DayCertainty.decode(JSONSerialization.data(withJSONObject: body))
+        XCTAssertEqual(days.count, 1)
+        XCTAssertEqual(days[0].high, 2...12)
+        XCTAssertEqual(days[0].rainChance, 33)
+        XCTAssertEqual(days[0].verdict, "Uncertain")
+        XCTAssertEqual(DayCertainty.text(-1.4...3.6), "-1 to 4°")
+    }
+
+    func testWhatIsWorthANotification() {
+        var memory = Alerting()
+        let wanted = Alerting.Wanted(rain: true, warnings: true, level: 2)
+        let storm = WeatherWarning(id: "s", title: "Storm", text: "Gusts.", level: 3, onset: t0)
+        let fog = WeatherWarning(id: "f", title: "Fog", text: "Thick.", level: 1, onset: t0)
+        let coming: [Radar.Point] = [.init(minutes: 0, rate: 0), .init(minutes: 20, rate: 1)]
+        let first = memory.messages(rain: coming, warnings: [storm, fog], place: "Hamburg", wanted: wanted, now: t0)
+        XCTAssertEqual(first.map(\.title), ["Storm – Hamburg", "Rain soon – Hamburg"])
+        XCTAssertEqual(first.last?.body, "Starting in about 20 minutes.")
+        XCTAssertEqual(memory.messages(rain: coming, warnings: [storm, fog], place: "Hamburg", wanted: wanted,
+                                       now: t0.addingTimeInterval(900)), [], "Said already")
+        let raining: [Radar.Point] = [.init(minutes: 0, rate: 1)]
+        XCTAssertEqual(memory.messages(rain: raining, warnings: [], place: "Hamburg", wanted: wanted,
+                                       now: t0.addingTimeInterval(4 * 3600)), [], "It is too late to announce it")
+    }
+
+    /// The widgets get a short copy.
+    func testSnapshotIsSmall() throws {
+        let forecast = Forecast(fetchedAt: t0, timeZoneID: "Europe/Berlin",
+                                current: .init(temperature: 1, feelsLike: -2, humidity: 80, code: 3, isDay: true,
+                                               windSpeed: 10, windDirection: 180, windGusts: 20),
+                                hours: (-24..<240).map { hour($0) }, days: [], airQualityIndex: nil)
+        let short = Snapshot.trimmed(forecast, now: t0)
+        XCTAssertEqual(short.hours.count, 36)
+        XCTAssertEqual(short.hours.first?.start, t0)
+    }
+
     func testActiveWarnings() {
         let over = WeatherWarning(id: "a", title: "", text: "", onset: t0, expires: t0.addingTimeInterval(60))
         let open = WeatherWarning(id: "b", title: "", text: "", onset: t0)
@@ -306,8 +391,13 @@ final class WeatherTests: XCTestCase {
     @MainActor
     func testNewCardsAreAddedToASavedArrangement() {
         let old = [CardKind.temperature, .hourly, .wind].map { CardSettings($0) }
-        XCTAssertEqual(CardStore.upgraded(old, from: 0).map(\.kind), [.alerts, .temperature, .hourly, .daily, .wind])
-        XCTAssertEqual(CardStore.upgraded(old, from: 2), old)
+        XCTAssertEqual(CardStore.upgraded(old, from: 0).map(\.kind), [.alerts, .temperature, .daily, .wind])
+        XCTAssertEqual(CardStore.upgraded(old, from: 3), old)
+        XCTAssertEqual(CardStore.upgraded(old, from: 2).map(\.kind), [.temperature, .wind],
+                       "The hours are at the top now")
+        var changed = old
+        changed[1].hourCount = 48
+        XCTAssertEqual(CardStore.upgraded(changed, from: 2), changed, "A card that was set up stays")
         XCTAssertEqual(CardSettings(.hourly).style, .horizontalStack)
     }
 
@@ -446,6 +536,18 @@ final class WeatherTests: XCTestCase {
         let radar = try await BrightSky.radar(for: place)
         XCTAssertGreaterThan(radar?.nextHour().count ?? 0, 8)
         XCTAssertEqual(radar?.width, 201)
+        let certainty = try await DayCertainty.load(for: place)
+        XCTAssertGreaterThanOrEqual(certainty.count, 6)
+        let pollen = try await PollenForecast.load(for: place)
+        XCTAssertGreaterThanOrEqual(pollen?.rows.count ?? 0, 6)
+        // Every area in the list has to exist in DWD's file.
+        for (lat, lon) in [(54.9, 8.4), (54.09, 12.13), (53.08, 8.8), (52.37, 9.73), (51.23, 6.78), (52.02, 8.53), (50.87, 8.02),
+                           (52.13, 11.63), (51.83, 10.79), (50.98, 11.03), (50.61, 10.69), (51.34, 12.37), (50.83, 12.92),
+                           (51.31, 9.49), (50.11, 8.68), (49.99, 8.27), (50.56, 7.9), (49.24, 6.99), (47.99, 7.85),
+                           (48.78, 9.18), (48.06, 8.46), (48.14, 11.58), (48.57, 13.43), (49.45, 11.08), (49.79, 9.94)] {
+            let there = try await PollenForecast.load(for: Place(name: "", detail: "", latitude: lat, longitude: lon))
+            XCTAssertNotNil(there, "\(lat), \(lon)")
+        }
         let outside = try await BrightSky.radar(for: Place(name: "London", detail: "", latitude: 51.5, longitude: -0.12))
         XCTAssertNil(outside)
         let air = try await OpenMeteo.air(for: place)

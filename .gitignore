@@ -7,3 +7,5 @@ App/Weathervane.entitlements
 *.p8
 *.p12
 *.mobileprovision
+Widgets/Info.plist
+Widgets/Widgets.entitlements

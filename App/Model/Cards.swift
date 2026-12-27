@@ -221,7 +221,8 @@ final class CardStore {
 
     private static let versionKey = "cardsVersion"
 
-    static let standard: [CardSettings] = [CardKind.alerts, .temperature, .hourly, .daily, .precipitation, .wind, .dataGrid]
+    /// The hourly forecast is at the top of the screen, so it isn't a card here.
+    static let standard: [CardSettings] = [CardKind.alerts, .temperature, .daily, .precipitation, .wind, .dataGrid]
         .map { CardSettings($0) }
 
     /// Puts cards that are new in this version into an arrangement saved before them.
@@ -234,6 +235,8 @@ final class CardStore {
                 cards.insert(CardSettings(.daily), at: hourly.map { $0 + 1 } ?? cards.count)
             }
         }
+        // Version 3 shows the hours at the top. An hourly card that was never changed would say it twice.
+        if version < 3 { cards.removeAll { $0 == CardSettings(.hourly) } }
         return cards
     }
 
@@ -243,9 +246,9 @@ final class CardStore {
             .flatMap { try? JSONDecoder().decode([CardSettings].self, from: $0) }
         let version = UserDefaults.standard.integer(forKey: Self.versionKey)
         cards = saved.map { Self.upgraded($0, from: version) } ?? Self.standard
-        UserDefaults.standard.set(2, forKey: Self.versionKey)
+        UserDefaults.standard.set(3, forKey: Self.versionKey)
         // didSet doesn't run here, and the upgrade must not be lost.
-        if saved != nil, version < 2 {
+        if saved != nil, version < 3 {
             UserDefaults.standard.set(try? JSONEncoder().encode(cards), forKey: Self.key)
         }
     }
@@ -258,5 +261,47 @@ final class CardStore {
     }
     #endif
 
+    func remove(_ kind: CardKind) { cards.removeAll { $0.kind == kind } }
+
+    func move(_ kind: CardKind, by step: Int) {
+        guard let i = cards.firstIndex(where: { $0.kind == kind }), cards.indices.contains(i + step) else { return }
+        cards.swapAt(i, i + step)
+    }
+
     var hidden: [CardKind] { CardKind.allCases.filter { kind in !cards.contains { $0.kind == kind } } }
+}
+
+/// Ready-made sets of cards.
+enum CardLayout: String, CaseIterable, Identifiable {
+    case simple, detailed, outdoor
+
+    var id: String { rawValue }
+    var name: String { rawValue.capitalized }
+
+    var about: String {
+        switch self {
+        case .simple: "Warnings, the coming days and a few figures."
+        case .detailed: "Charts, radar, air, sun and moon."
+        case .outdoor: "Rain, wind, UV, pollen and the best time to go out."
+        }
+    }
+
+    var cards: [CardSettings] {
+        func card(_ kind: CardKind, style: CardStyle? = nil, tile: Bool = false) -> CardSettings {
+            var card = CardSettings(kind)
+            if let style { card.style = style }
+            card.tile = tile
+            return card
+        }
+        return switch self {
+        case .simple: [card(.alerts), card(.daily), card(.dataGrid)]
+        case .detailed:
+            [card(.alerts), card(.rain), card(.temperature, style: .chart), card(.daily), card(.precipitation),
+             card(.wind), card(.uv, tile: true), card(.humidity, tile: true), card(.pressure, tile: true),
+             card(.airQuality, tile: true), card(.sun), card(.moon)]
+        case .outdoor:
+            [card(.alerts), card(.rain), card(.wind), card(.uv, tile: true), card(.airQuality, tile: true),
+             card(.pollen), card(.activities), card(.daily), card(.sun)]
+        }
+    }
 }

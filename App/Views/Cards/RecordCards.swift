@@ -70,6 +70,7 @@ struct TidesCard: View {
             }
         }
         .frame(height: 120)
+        .placeTime(forecast)
     }
 }
 

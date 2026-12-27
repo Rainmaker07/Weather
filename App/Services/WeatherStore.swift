@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WidgetKit
 
 @MainActor
 @Observable
@@ -17,11 +18,25 @@ final class WeatherStore {
         didSet {
             guard choices != oldValue else { return }
             choices.save()
+            cache = [:]
             Task { await refresh() }
         }
     }
 
+    /// Saved places, in the order they are swiped through.
+    private(set) var places: [Place] = WeatherStore.loadPlaces() {
+        didSet {
+            UserDefaults.standard.set(try? JSONEncoder().encode(places), forKey: Self.placesKey)
+            share()
+        }
+    }
+    /// Where the phone was last found.
+    private(set) var here: Place?
+
     private let location = LocationProvider()
+    /// Forecasts of places visited since the start, so that swiping back shows them at once.
+    private var cache: [String: Forecast] = [:]
+    private static let placesKey = "places"
     private var isChecking = false
     private let usesSampleData: Bool
 
@@ -33,6 +48,44 @@ final class WeatherStore {
         var forecast: Forecast?
         /// Optional: older saves lack them.
         var warnings: [WeatherWarning]?
+        var here: Place?
+    }
+
+    private static func loadPlaces() -> [Place] {
+        UserDefaults.standard.data(forKey: placesKey).flatMap { try? JSONDecoder().decode([Place].self, from: $0) } ?? []
+    }
+
+    /// The current location, once it has been used, then the saved places.
+    var pages: [Place] {
+        let mine = place?.isCurrentLocation == true ? place : here
+        return (mine.map { [$0] } ?? []) + places
+    }
+
+    var page: Int? {
+        guard let place else { return nil }
+        return pages.firstIndex { place.isCurrentLocation ? $0.isCurrentLocation : !$0.isCurrentLocation && $0.isSameSpot(as: place) }
+    }
+
+    /// Goes to the page before or after, if there is one.
+    func step(_ by: Int) async {
+        guard let page, pages.indices.contains(page + by) else { return }
+        await select(pages[page + by])
+    }
+
+    func save(_ newPlace: Place) {
+        guard !newPlace.isCurrentLocation, !places.contains(where: { $0.isSameSpot(as: newPlace) }) else { return }
+        places.append(newPlace)
+    }
+
+    func removePlaces(at offsets: IndexSet) {
+        for i in offsets.reversed() { places.remove(at: i) }
+    }
+
+    func movePlaces(from offsets: IndexSet, to destination: Int) {
+        let moving = offsets.map { places[$0] }
+        var rest = places.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+        rest.insert(contentsOf: moving, at: destination - offsets.filter { $0 < destination }.count)
+        places = rest
     }
 
     /// One at a time, so that the last save wins.
@@ -44,7 +97,10 @@ final class WeatherStore {
         guard let data = try? Data(contentsOf: Self.savedURL),
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         place = saved.place
+        here = saved.here
         forecast = saved.forecast?.broughtUpToDate()
+        // The place in use from before places could be saved.
+        if places.isEmpty, !saved.place.isCurrentLocation { places = [saved.place] }
         // Shown until the first check, and without a connection.
         let known = WarningsState.loaded(saved.warnings ?? [])
         if known.hasActive(at: .now) { warnings = known }
@@ -56,14 +112,17 @@ final class WeatherStore {
         place = sample.place
         forecast = sample.forecast
         warnings = .loaded(sample.warnings)
+        places = [sample.place, Place(name: "Berlin", detail: "Germany", latitude: 52.52, longitude: 13.4)]
     }
     #endif
 
     func select(_ newPlace: Place) async {
         guard newPlace != place else { return await refresh() }
+        if newPlace.isCurrentLocation { here = newPlace }
+        if let place, let forecast { cache[Self.spot(place)] = forecast }
         // A short walk shouldn't empty the screen.
         if place?.isNear(newPlace) != true {
-            forecast = nil
+            forecast = cache[Self.spot(newPlace)]?.broughtUpToDate()
             warnings = .loading
             warningsFailed = false
             hasCheckedWarnings = false
@@ -77,9 +136,9 @@ final class WeatherStore {
         problem = nil
         isLoading = true
         do {
-            let here = try await location.currentPlace()
+            let found = try await location.currentPlace()
             isLoading = false
-            await select(here)
+            await select(found)
         } catch {
             isLoading = false
             problem = error is LocationError ? error.localizedDescription
@@ -116,12 +175,12 @@ final class WeatherStore {
         async let newWarnings = BrightSky.warnings(for: place)
         // The other sources need the time zone. When it is known already, they don't have to wait for the forecast.
         let zone = forecast?.timeZone
-        async let early = Self.fetch(zone == nil ? [] : chosen.extra, for: place, timeZone: zone ?? .current)
+        async let early = Sources.fetch(zone == nil ? [] : chosen.extra, for: place, timeZone: zone ?? .current)
 
         var forecastResult: Forecast? = try? await newForecast
         if let base = forecastResult {
             let data = await (base.timeZone == zone ? early
-                              : Self.fetch(chosen.extra, for: place, timeZone: base.timeZone))
+                              : Sources.fetch(chosen.extra, for: place, timeZone: base.timeZone))
             forecastResult = base.applying(chosen, data)
         }
         // An empty screen doesn't wait for the air quality and the warnings.
@@ -152,32 +211,24 @@ final class WeatherStore {
                 : "Couldn’t update. Showing the last saved forecast."
         }
         save()
+        share()
     }
 
-    /// A source that fails is left out of the result.
-    private nonisolated static func fetch(_ sources: Set<WeatherSource>, for place: Place,
-                                          timeZone: TimeZone) async -> [WeatherSource: SourceData] {
-        await withTaskGroup(of: (WeatherSource, SourceData?).self) { group in
-            for source in sources {
-                group.addTask {
-                    if let model = source.openMeteoModel {
-                        return (source, try? await OpenMeteo.data(model: model, for: place))
-                    }
-                    if source == .apple {
-                        return (source, try? await AppleWeather.data(for: place, timeZone: timeZone))
-                    }
-                    return (source, try? await BrightSky.data(for: place, timeZone: timeZone))
-                }
-            }
-            var result: [WeatherSource: SourceData] = [:]
-            for await (source, data) in group { result[source] = data }
-            return result
+    private static func spot(_ place: Place) -> String { "\(place.queryLatitude),\(place.queryLongitude)" }
+
+    /// Leaves the latest for the widgets and the background checks.
+    private func share() {
+        guard !usesSampleData, let place else { return }
+        let snapshot = Snapshot(place: place, forecast: forecast.map { Snapshot.trimmed($0) }, choices: choices, places: places)
+        Self.disk.async {
+            snapshot.save()
+            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 
     private func save() {
         guard let place else { return }
-        let saved = Saved(place: place, forecast: forecast, warnings: warnings.active(at: .now)), url = Self.savedURL
+        let saved = Saved(place: place, forecast: forecast, warnings: warnings.active(at: .now), here: here), url = Self.savedURL
         Self.disk.async {
             try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
             try? JSONEncoder().encode(saved).write(to: url, options: .atomic)

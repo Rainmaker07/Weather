@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct WeathervaneApp: App {
+    @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
+    @Environment(\.scenePhase) private var phase
     @State private var store: WeatherStore
     @State private var tab: RootView.Tab
     @State private var layout: CardStore
@@ -47,5 +49,11 @@ struct WeathervaneApp: App {
                 .environment(records)
                 .preferredColorScheme(.dark)
         }
+        .onChange(of: phase) { _, phase in
+            if phase == .background { Notifier.shared.schedule() }
+            // The push address can change, and the permission can have been taken away.
+            if phase == .active, Notifier.shared.settings.isOn { Task { await Notifier.shared.apply() } }
+        }
+        .backgroundTask(.appRefresh(Notifier.task)) { await Notifier.shared.check() }
     }
 }

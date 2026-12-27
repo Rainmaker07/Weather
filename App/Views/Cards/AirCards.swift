@@ -25,6 +25,7 @@ struct AirQualityCard: View {
 }
 
 struct PollenCard: View {
+    @Environment(RecordStore.self) private var records
     var forecast: Forecast
     var compact: Bool
 
@@ -53,8 +54,38 @@ struct PollenCard: View {
                     .accessibilityLabel("\(row.kind.name) pollen, \(row.level.name)")
                 }
             }
-        } else {
+        } else if compact || records.pollenForecast.value == nil {
             Text("No pollen data for this place.").foregroundStyle(Palette.muted)
+        }
+        if !compact, let found = records.pollenForecast.value { threeDays(found) }
+    }
+
+    /// DWD's own forecast, plant by plant. Plants with nothing in the air are left out.
+    private func threeDays(_ found: PollenForecast) -> some View {
+        let flying = found.rows.filter { row in row.days.contains { ($0 ?? 0) > 0 } }
+        return VStack(alignment: .leading, spacing: 6) {
+            Divider().overlay(Palette.track)
+            Text("DWD forecast for \(found.region)").font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
+            if flying.isEmpty {
+                Text("No pollen expected in the next three days.").font(.subheadline)
+            } else {
+                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+                    GridRow {
+                        Text("")
+                        ForEach(["Today", "Tomorrow", "After"], id: \.self) {
+                            Text($0).font(.caption).foregroundStyle(Palette.muted)
+                        }
+                    }
+                    ForEach(flying) { row in
+                        GridRow {
+                            Text(row.plant)
+                            ForEach(row.days.indices, id: \.self) { i in
+                                Text(PollenForecast.name(row.days[i])).font(.subheadline.weight(.semibold))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

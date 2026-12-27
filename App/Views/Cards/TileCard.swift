@@ -8,23 +8,12 @@ struct TileCard: View {
     @Environment(\.cardColor) private var cardColor
     var card: CardSettings
     var forecast: Forecast
-    var edit: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Label(title, systemImage: card.kind.icon)
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
-                if let edit {
-                    Button(action: edit) {
-                        Image(systemName: "slider.horizontal.3").font(.footnote).foregroundStyle(Palette.muted)
-                            .frame(width: 28, height: 24, alignment: .trailing)
-                    }
-                    .accessibilityLabel("Settings for \(card.kind.title)")
-                }
-            }
+            Label(title, systemImage: card.kind.icon)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
+                .lineLimit(1).minimumScaleFactor(0.7)
             content
         }
         .padding(14)
@@ -163,7 +152,7 @@ struct TileCard: View {
                     big(ActivityRules.rating(tonight.score))
                     picture {
                         Image(systemName: "moon.stars.fill").foregroundStyle(.white)
-                            .frame(width: 40, height: 40).background(.purple, in: Circle())
+                            .frame(width: 40, height: 40).background(Palette.panel, in: Circle())
                     }
                     note("Best time \(forecast.clock(tonight.time))")
                 } else {

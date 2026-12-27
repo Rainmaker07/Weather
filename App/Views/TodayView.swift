@@ -8,30 +8,33 @@ struct TodayView: View {
     @Binding var isSearching: Bool
     var openWarnings: () -> Void = {}
     @AppStorage(BackdropStyle.key) private var background = BackdropStyle.sky
+    @AppStorage("hoursOnTop") private var hoursOnTop = true
     @State private var editing: CardKind?
     @State private var isArranging = false
+    @State private var detail = TodayView.startingDetail
+
+    /// Opened straight away for the build's screenshots.
+    private static var startingDetail: DetailRoute? {
+        switch LaunchArgument.value("--detail") {
+        case "day": .day(Calendar.current.startOfDay(for: .now.addingTimeInterval(86400)))
+        case "chart": .chart(.temperature)
+        default: nil
+        }
+    }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                HStack {
-                    Label(store.place?.name ?? "", systemImage: store.place?.isCurrentLocation == true ? "location.fill" : "mappin")
-                        .font(.system(.title3, design: .rounded, weight: .bold))
-                    Spacer()
-                    Button { isSearching = true } label: {
-                        Image(systemName: "magnifyingglass").fontWeight(.bold).frame(width: 44, height: 44)
-                            .background(Palette.ink, in: Circle())
-                    }
-                    .accessibilityLabel("Search places")
-                }
                 if let forecast = store.forecast {
                     content(forecast)
                 } else {
+                    header
                     NoForecastView()
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 24)
             .environment(\.cardColor, background == .plain || store.forecast == nil ? Palette.deep : Palette.glass)
+            .environment(\.openDay, { detail = .day($0) })
         }
         .refreshable {
             await Task {
@@ -59,12 +62,68 @@ struct TodayView: View {
                     .toolbar { Button("Done") { editing = nil } }
             }
         }
+        .sheet(item: $detail) { DetailSheet(route: $0) }
+    }
+
+    private var header: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Button { isSearching = true } label: {
+                    Label(store.place?.name ?? "", systemImage: store.place?.isCurrentLocation == true ? "location.fill" : "mappin")
+                        .font(.system(.title3, design: .rounded, weight: .bold))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens your places")
+                Spacer()
+                Button { isSearching = true } label: {
+                    Image(systemName: "magnifyingglass").fontWeight(.bold).frame(width: 44, height: 44)
+                        .background(Palette.ink, in: Circle())
+                }
+                .accessibilityLabel("Search places")
+            }
+            if store.pages.count > 1, let page = store.page {
+                HStack(spacing: 6) {
+                    ForEach(store.pages.indices, id: \.self) { i in
+                        Circle().fill(i == page ? Palette.foam : Palette.foam.opacity(0.35)).frame(width: 6, height: 6)
+                    }
+                }
+                .accessibilityElement()
+                .accessibilityLabel("Place \(page + 1) of \(store.pages.count)")
+                .accessibilityAdjustableAction { direction in
+                    Task { await store.step(direction == .increment ? 1 : -1) }
+                }
+            }
+        }
+    }
+
+    /// Sideways on the top of the screen changes the place.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 30).onEnded { drag in
+            let width = drag.translation.width
+            guard abs(width) > 60, abs(width) > 2 * abs(drag.translation.height) else { return }
+            Task { await store.step(width < 0 ? 1 : -1) }
+        }
     }
 
     private func cardView(_ card: CardSettings, _ forecast: Forecast) -> some View {
-        CardView(card: card, forecast: forecast, edit: { editing = card.kind }) { value in
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return CardView(card: card, forecast: forecast) { value in
             if let i = layout.cards.firstIndex(where: { $0.kind == card.kind }) { layout.cards[i].picked = value }
         }
+        .contentShape(shape)
+        .onTapGesture {
+            if let metric = Metric(card.kind) { detail = .chart(metric) }
+        }
+        .contentShape(.contextMenuPreview, shape)
+        .contextMenu { menu(card) }
+    }
+
+    @ViewBuilder
+    private func menu(_ card: CardSettings) -> some View {
+        Button("Change", systemImage: "slider.horizontal.3") { editing = card.kind }
+        Button("Move up", systemImage: "arrow.up") { layout.move(card.kind, by: -1) }
+        Button("Move down", systemImage: "arrow.down") { layout.move(card.kind, by: 1) }
+        Button("Remove", systemImage: "trash", role: .destructive) { layout.remove(card.kind) }
     }
 
     /// Alerts only when there are any; tides only near the coast; next-hour rain only where there is
@@ -95,22 +154,27 @@ struct TodayView: View {
 
     private var activeWarnings: [WeatherWarning] { store.warnings.active(at: .now) }
 
-    private var cardsOnly: Bool {
-        #if DEBUG
-        ProcessInfo.processInfo.arguments.contains("--cards")
-        #else
-        false
-        #endif
-    }
+    private var cardsOnly: Bool { LaunchArgument.isSet("--cards") }
 
     @ViewBuilder
     private func content(_ forecast: Forecast) -> some View {
+        let shown = layout.cards.filter(isShown)
+        // Warnings that lead the cards belong where they can't be missed.
+        let pinned = !cardsOnly && shown.first?.kind == .alerts ? shown.first : nil
+        VStack(spacing: 12) {
+            header
+            if !cardsOnly { current(forecast) }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(swipe)  // Scrolling up and down must still work from here.
+
+        if let pinned { alerts(pinned) }
         if !cardsOnly { hero(forecast) }
 
         if let problem = store.problem { Label(problem, systemImage: "exclamationmark.circle").panel() }
-        ForEach(CardSettings.rows(layout.cards.filter(isShown)), id: \.first?.kind) { row in
+        ForEach(CardSettings.rows(pinned == nil ? shown : Array(shown.dropFirst())), id: \.first?.kind) { row in
             if row[0].kind == .alerts {
-                AlertsCard(card: row[0], warnings: activeWarnings, open: openWarnings)
+                alerts(row[0])
             } else if row[0].isTile {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(row) { cardView($0, forecast) }
@@ -130,6 +194,11 @@ struct TodayView: View {
         }
     }
 
+    private func alerts(_ card: CardSettings) -> some View {
+        AlertsCard(card: card, warnings: activeWarnings, open: openWarnings)
+            .contextMenu { menu(card) }
+    }
+
     private func footer(_ forecast: Forecast) -> some View {
         VStack(spacing: 12) {
             Button { isArranging = true } label: {
@@ -138,6 +207,7 @@ struct TodayView: View {
             .buttonStyle(.bordered)
 
             VStack(spacing: 4) {
+                Text("Hold a card to change, move or remove it.").foregroundStyle(Palette.muted)
                 if forecast.usesAppleWeather == true { AppleWeatherCredit() }
                 Text("Updated \(forecast.fetchedAt.formatted(date: .abbreviated, time: .shortened))")
                 Link("Forecast and air quality: Open-Meteo (CC BY 4.0)", destination: URL(string: "https://open-meteo.com/")!)
@@ -150,27 +220,36 @@ struct TodayView: View {
                     Text(note).font(.caption2).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                 }
             }
-            .font(.footnote).padding(.top, 4)
+            .font(.footnote).multilineTextAlignment(.center).padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
-    private func hero(_ forecast: Forecast) -> some View {
+    private func current(_ forecast: Forecast) -> some View {
         let current = forecast.current
-        let isPlain = background == .plain
-        CurrentWeather(current: current)
-        if isPlain {
+        CurrentWeather(current: current, day: forecast.upcomingDays().first)
+        if background == .plain {
             // Hidden from VoiceOver: the header above already names the condition.
             WeatherSymbol(code: current.code, isDay: current.isDay)
-                .font(.system(size: 150)).frame(height: 200)
+                .font(.system(size: 100)).frame(height: 120)
                 .accessibilityHidden(true)
         } else {
-            Color.clear.frame(height: 190)  // Room to see the weather itself.
+            Color.clear.frame(height: 70)  // Room to see the weather itself.
         }
+    }
 
+    @ViewBuilder
+    private func hero(_ forecast: Forecast) -> some View {
+        let isPlain = background == .plain
+        if hoursOnTop {
+            HourlyCard(forecast: forecast, card: CardSettings(.hourly))
+                .panel()
+                .contentShape(Rectangle())
+                .onTapGesture { detail = .chart(.temperature) }
+        }
         Text(RainSummary.text(hours: forecast.hours, now: .now, clock: forecast.clock))
-            .font(.system(.title3, design: .rounded, weight: .bold)).foregroundStyle(isPlain ? Palette.ink : Palette.foam)
+            .font(.system(.headline, design: .rounded)).foregroundStyle(isPlain ? Palette.ink : Palette.foam)
             .panel(isPlain ? Palette.foam : nil)
     }
 }

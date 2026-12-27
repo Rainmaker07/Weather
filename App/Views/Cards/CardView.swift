@@ -1,16 +1,15 @@
 import SwiftUI
 
-/// One card: a title and, below it, the chosen look. `edit` is nil in the settings preview.
+/// One card: a title and, below it, the chosen look.
 struct CardView: View {
     @Environment(WeatherStore.self) private var store
     var card: CardSettings
     var forecast: Forecast
-    var edit: (() -> Void)?
     var pick: ((HourValue) -> Void)?
 
     var body: some View {
         if card.isTile {
-            TileCard(card: card, forecast: forecast, edit: edit)
+            TileCard(card: card, forecast: forecast)
         } else {
             full
         }
@@ -18,18 +17,8 @@ struct CardView: View {
 
     private var full: some View {
         VStack(alignment: .leading, spacing: card.compact ? 8 : 12) {
-            HStack {
-                Label(card.title, systemImage: card.kind.icon)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted)
-                Spacer()
-                if let edit {
-                    Button(action: edit) {
-                        Image(systemName: "slider.horizontal.3").foregroundStyle(Palette.muted)
-                            .frame(width: 44, height: 24, alignment: .trailing)
-                    }
-                    .accessibilityLabel("Settings for \(card.kind.title)")
-                }
-            }
+            Label(card.title, systemImage: card.kind.icon)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted)
             content
         }
         .panel()

@@ -5,6 +5,7 @@ struct CardListView: View {
     @Environment(CardStore.self) private var layout
     @Environment(\.dismiss) private var dismiss
     @State private var editMode = EditMode.inactive
+    @State private var chosen: CardLayout?
 
     var body: some View {
         NavigationStack {
@@ -30,6 +31,16 @@ struct CardListView: View {
                             }
                         }
                     }
+                    Section("Ready-made layouts") {
+                        ForEach(CardLayout.allCases) { item in
+                            Button { chosen = item } label: {
+                                VStack(alignment: .leading) {
+                                    Text(item.name).font(.headline)
+                                    Text(item.about).font(.footnote).foregroundStyle(Palette.muted)
+                                }
+                            }
+                        }
+                    }
                 }
                 .listRowBackground(Palette.deep)
             }
@@ -43,6 +54,13 @@ struct CardListView: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
             }
             .environment(\.editMode, $editMode)
+            .alert("Replace your cards?", isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } }),
+                   presenting: chosen) { item in
+                Button("Use \(item.name)") { layout.cards = item.cards }
+                Button("Cancel", role: .cancel) {}
+            } message: { item in
+                Text("The cards and their settings become those of the \(item.name) layout.")
+            }
         }
     }
 }

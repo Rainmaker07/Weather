@@ -205,5 +205,6 @@ struct CardChart: View {
                 }
             }
             .frame(height: height ?? (card.compact ? 80 : 150))
+            .placeTime(forecast)
     }
 }

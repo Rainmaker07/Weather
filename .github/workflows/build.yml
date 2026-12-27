@@ -76,8 +76,13 @@ jobs:
       - name: Add the entitlements to the unsigned archive
         # An ad-hoc signature records what the app asks for, so the export step keeps it when it signs.
         run: |
-          codesign --force --sign - --entitlements App/Weathervane.entitlements \
-            build/Weathervane.xcarchive/Products/Applications/Weathervane.app
+          APP=build/Weathervane.xcarchive/Products/Applications/Weathervane.app
+          # codesign doesn't fill in Xcode's variables itself. The widgets are inside the app, so they go first.
+          for f in Widgets/Widgets.entitlements App/Weathervane.entitlements; do
+            sed -i '' "s/\$(AppIdentifierPrefix)/$APPLE_TEAM_ID./g" "$f"
+          done
+          codesign --force --sign - --entitlements Widgets/Widgets.entitlements "$APP/PlugIns/WeathervaneWidgets.appex"
+          codesign --force --sign - --entitlements App/Weathervane.entitlements "$APP"
       - name: Sign and upload
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -103,8 +108,13 @@ jobs:
             -exportOptionsPlist build/export.plist -allowProvisioningUpdates \
             -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           unzip -oq build/ipa/*.ipa -d build/check
-          codesign -d --entitlements - --xml build/check/Payload/Weathervane.app | grep -q com.apple.developer.weatherkit \
-            || { echo "::error::The signed app lost the WeatherKit entitlement. Check that WeatherKit is enabled for the app ID."; exit 1; }
+          signed=$(codesign -d --entitlements - --xml build/check/Payload/Weathervane.app)
+          for wanted in com.apple.developer.weatherkit aps-environment com.rainmaker07.weathervane.shared; do
+            grep -q "$wanted" <<<"$signed" || { echo "::error::The signed app lost $wanted. Check the app ID's capabilities."; exit 1; }
+          done
+          codesign -d --entitlements - --xml build/check/Payload/Weathervane.app/PlugIns/WeathervaneWidgets.appex \
+            | grep -q com.rainmaker07.weathervane.shared \
+            || { echo "::error::The signed widgets can't reach the app's data."; exit 1; }
           xcrun altool --upload-app -t ios -f build/ipa/*.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee build/upload.log
           # altool can exit successfully after Apple rejects the build, so read what it said.
           grep -Eq "UPLOAD SUCCEEDED|No errors uploading" build/upload.log || { echo "::error::The upload to App Store Connect failed. See the log above."; exit 1; }

@@ -3,6 +3,8 @@ import SwiftUI
 struct DaysView: View {
     @Environment(WeatherStore.self) private var store
     @Environment(CardStore.self) private var layout
+    @Environment(RecordStore.self) private var records
+    @State private var detail: DetailRoute?
 
     var body: some View {
         ScrollView {
@@ -14,6 +16,9 @@ struct DaysView: View {
                     DailyCard(forecast: forecast, card: layout.cards.first { $0.kind == .daily } ?? CardSettings(.daily),
                               count: 10)
                         .panel()
+                        .environment(\.openDay, { detail = .day($0) })
+                    Text("Tap a day to see its hours.").font(.footnote).foregroundStyle(Palette.muted)
+                    CertaintyPanel(forecast: forecast)
                     if forecast.usesAppleWeather == true {
                         AppleWeatherCredit().font(.footnote).frame(maxWidth: .infinity)
                     }
@@ -24,6 +29,10 @@ struct DaysView: View {
             .padding(16)
         }
         .refreshable { await Task { await store.refresh() }.value }
-        .background(Palette.ink.ignoresSafeArea())
+        .task(id: store.place) {
+            if let place = store.place { await records.loadCertainty(for: place) }
+        }
+        .screenBackground()
+        .sheet(item: $detail) { DetailSheet(route: $0) }
     }
 }

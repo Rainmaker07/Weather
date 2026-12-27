@@ -9,6 +9,11 @@ struct Sample {
     var tides = Tides(levels: [])
     var history: [DayRecord] = []
     var climate: Climate?
+    var pollenForecast = PollenForecast(region: "Geest, Schleswig-Holstein und Hamburg", rows: [
+        .init(plant: "Hazel", days: [1, 1.5, 2]), .init(plant: "Alder", days: [0.5, 1, 1]),
+        .init(plant: "Grass", days: [0, 0, 0]),
+    ])
+    var certainty: [DayCertainty] = []
     var radar = Radar(frames: [], width: 1, height: 1, left: 0, top: 0, x: 0, y: 0)
 
     static func hamburg(now: Date = .now) -> Sample {
@@ -67,6 +72,11 @@ struct Sample {
         sample.tides = Tides(levels: (-24..<72).map { i in
             Tides.Level(date: hour.addingTimeInterval(Double(i) * 3600), height: 1.4 * sin(Double(i) / 12.42 * 2 * .pi))
         })
+        sample.certainty = sample.forecast.days.prefix(7).enumerated().map { i, day in
+            let spread = 0.6 + Double(i) * 0.6
+            return DayCertainty(date: day.date, high: (day.high - spread)...(day.high + spread),
+                                low: (day.low - spread)...(day.low + spread), rainChance: day.probability ?? 0)
+        }
         sample.history = (-30...0).map { i in
             let high = 9 + 5 * sin(Double(i) / 5) - Double(i) / 6
             return DayRecord(date: calendar.date(byAdding: .day, value: i, to: today)!, low: high - 5, high: high)

@@ -48,9 +48,36 @@ struct BackgroundView: View {
     }
 }
 
+/// The chosen background, keeping still and a little darker, behind the other tabs.
+private struct ScreenBackground: ViewModifier {
+    @Environment(WeatherStore.self) private var store
+    @AppStorage(BackdropStyle.key) private var background = BackdropStyle.sky
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.cardColor, background == .plain ? Palette.deep : Palette.glass)
+            .background {
+                ZStack {
+                    if background == .plain {
+                        Palette.ink
+                    } else {
+                        Backdrop(style: background, current: store.forecast?.current, allowsMotion: false)
+                        Palette.ink.opacity(0.45)
+                    }
+                }
+                .ignoresSafeArea()
+            }
+    }
+}
+
+extension View {
+    func screenBackground() -> some View { modifier(ScreenBackground()) }
+}
+
 /// Temperature, what it feels like, and the condition.
 struct CurrentWeather: View {
     var current: Forecast.Current
+    var day: Forecast.Day?
 
     var body: some View {
         VStack(spacing: 2) {
@@ -65,10 +92,15 @@ struct CurrentWeather: View {
             Text(Conditions.text(current.code))
                 .font(.system(.title, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
                 .padding(.top, 4)
+            if let day {
+                Text("High \(day.high.degrees) · Low \(day.low.degrees)")
+                    .font(.system(.headline, design: .rounded))
+            }
         }
         .frame(maxWidth: .infinity)
         .shadow(color: .black.opacity(0.35), radius: 6)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(current.temperature.degrees), feels like \(current.feelsLike.degrees), \(Conditions.text(current.code))")
+        .accessibilityLabel("\(current.temperature.degrees), feels like \(current.feelsLike.degrees), \(Conditions.text(current.code))"
+            + (day.map { ", high \($0.high.degrees), low \($0.low.degrees)" } ?? ""))
     }
 }

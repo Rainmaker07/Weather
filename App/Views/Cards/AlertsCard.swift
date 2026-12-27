@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Active DWD warnings on the Today screen. A tap opens the Warnings tab.
 struct AlertsCard: View {
+    @Environment(\.cardColor) private var cardColor
     var card: CardSettings
     var warnings: [WeatherWarning]
     var open: () -> Void
@@ -25,6 +26,8 @@ struct AlertsCard: View {
     private func look(_ first: WeatherWarning, others: [String]) -> some View {
         let padding: CGFloat = card.compact ? 10 : 16
         let count = others.isEmpty ? "" : "+\(others.count)"
+        let tint = Palette.warning(first.level)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         Group {
             switch card.style {
             case .redCard:
@@ -39,30 +42,31 @@ struct AlertsCard: View {
                     Image(systemName: "chevron.right").fontWeight(.bold)
                 }
                 .foregroundStyle(.white).padding(padding)
-                .background(Self.red, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(Self.red, in: shape)
             case .justified:
                 HStack {
                     Label(first.title, systemImage: "exclamationmark.triangle.fill")
                     Spacer()
                     Text("\(count) ›")
                 }
-                .font(.system(.headline, design: .rounded)).foregroundStyle(Self.red).padding(padding)
-                .background(Palette.foam, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .font(.system(.headline, design: .rounded)).foregroundStyle(tint).padding(padding)
+                .background(cardColor, in: shape)
             case .centred:
                 Text(others.isEmpty ? first.title : "\(first.title)  |  \(count)")
-                    .font(.system(.headline, design: .rounded)).foregroundStyle(Self.red)
+                    .font(.system(.headline, design: .rounded)).foregroundStyle(tint)
                     .frame(maxWidth: .infinity).padding(padding)
-                    .background(Palette.foam, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(cardColor, in: shape)
             default:
                 VStack(alignment: .leading, spacing: 4) {
                     Label(first.title, systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(.headline, design: .rounded, weight: .heavy)).foregroundStyle(Self.red)
+                        .font(.system(.headline, design: .rounded, weight: .heavy)).foregroundStyle(tint)
                     let note = [timing(first), others.isEmpty ? nil : "Also: \(others.joined(separator: ", "))."]
                         .compactMap { $0 }.joined(separator: " ")
-                    if !card.compact, !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(Palette.ink) }
+                    if !card.compact, !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(Palette.foam) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(padding)
-                .background(Palette.foam, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(cardColor, in: shape)
+                .overlay { shape.strokeBorder(tint, lineWidth: 2) }
             }
         }
         .multilineTextAlignment(.leading)

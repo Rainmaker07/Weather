@@ -10,7 +10,10 @@ shot() {  # name, then launch arguments
   sleep 6
   xcrun simctl io "$1" screenshot "build/screenshots/$name.png"
 }
-for tab in today days warnings settings; do shot "$1" "$tab" --tab "$tab"; done
+for tab in today radar days warnings settings; do shot "$1" "$tab" --tab "$tab"; done
+for page in sources compare notifications widgets places cards; do shot "$1" "page-$page" --tab settings --page "$page"; done
+shot "$1" detail-day --detail day
+shot "$1" detail-chart --detail chart
 shot "$1" app-icons --tab settings --app-icons
 shot "$1" backgrounds --tab settings --backgrounds
 shot "$1" bg-plain -background plain

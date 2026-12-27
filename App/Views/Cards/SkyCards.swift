@@ -267,7 +267,7 @@ struct StargazingCard: View {
         HStack(spacing: 14) {
             Image(systemName: "moon.stars.fill").font(compact ? .body : .title2).foregroundStyle(.white)
                 .frame(width: compact ? 36 : 56, height: compact ? 36 : 56)
-                .background(.purple, in: Circle())
+                .background(Palette.panel, in: Circle())
                 .accessibilityHidden(true)
             if let tonight {
                 VStack(alignment: .leading, spacing: 2) {

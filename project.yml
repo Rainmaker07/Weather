@@ -13,7 +13,10 @@ targets:
   Weathervane:
     type: application
     platform: iOS
-    sources: [App]
+    # The widget views are shared with the app, which shows them in the build's screenshots.
+    sources: [App, Widgets/WidgetViews.swift]
+    dependencies:
+      - target: WeathervaneWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rainmaker07.weathervane
@@ -26,6 +29,9 @@ targets:
       path: App/Weathervane.entitlements
       properties:
         com.apple.developer.weatherkit: true
+        aps-environment: production
+        # A keychain drawer shared with the widgets. It has to be the first, so that new items go there.
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.rainmaker07.weathervane.shared"]
     info:
       path: App/Info.plist
       properties:
@@ -35,7 +41,36 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSLocationWhenInUseUsageDescription: Shows the forecast and official warnings for where you are.
         UILaunchScreen: {}
+        UIBackgroundModes: [fetch, remote-notification]
+        BGTaskSchedulerPermittedIdentifiers: [com.rainmaker07.weathervane.refresh]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+  WeathervaneWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - App/Model
+      - App/Views/Style.swift
+      - path: App/Services
+        excludes: [AppleWeather.swift, LocationProvider.swift, Notifications.swift, WeatherStore.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rainmaker07.weathervane.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET"
+        APPLICATION_EXTENSION_API_ONLY: true
+    entitlements:
+      path: Widgets/Widgets.entitlements
+      properties:
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.rainmaker07.weathervane.shared"]
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Petrichor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   WeathervaneTests:
     type: bundle.unit-test
     platform: iOS

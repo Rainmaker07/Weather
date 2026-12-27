@@ -36,7 +36,7 @@ struct WarningsView: View {
             .padding(16)
         }
         .refreshable { await Task { await store.refresh() }.value }
-        .background(Palette.ink.ignoresSafeArea())
+        .screenBackground()
     }
 
     private func card(_ warning: WeatherWarning) -> some View {

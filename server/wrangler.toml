@@ -1,0 +1,11 @@
+name = "petrichor-push"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+# Filled in during setup, with the ID that `wrangler kv namespace create DEVICES` prints.
+[[kv_namespaces]]
+binding = "DEVICES"
+id = "REPLACE_ME"

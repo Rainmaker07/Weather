@@ -8,12 +8,12 @@ enum WeatherSource: String, Codable, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .automatic: "Automatic (Open-Meteo)"
-        case .icon: "DWD ICON model"
-        case .ecmwf: "ECMWF model"
-        case .gfs: "NOAA GFS model"
-        case .meteoFrance: "Météo-France model"
-        case .brightSky: "DWD stations (Bright Sky)"
+        case .automatic: "Automatic"
+        case .icon: "DWD ICON"
+        case .ecmwf: "ECMWF"
+        case .gfs: "NOAA GFS"
+        case .meteoFrance: "Météo-France"
+        case .brightSky: "DWD stations"
         case .apple: "Apple Weather"
         }
     }
