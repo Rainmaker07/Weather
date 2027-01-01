@@ -44,6 +44,21 @@ enum Calendars {
     }
 }
 
+/// Answers that take a while to work out and are asked for on every redraw.
+enum Memo {
+    private static let made = OSAllocatedUnfairLock(initialState: [String: any Sendable]())
+
+    static func value<T: Sendable>(_ key: String, _ make: () -> T) -> T {
+        if let stored = made.withLock({ $0[key] }), let found = stored as? T { return found }
+        let fresh = make()
+        made.withLock {
+            if $0.count > 100 { $0 = [:] }
+            $0[key] = fresh
+        }
+        return fresh
+    }
+}
+
 struct Forecast: Codable, Equatable {
     struct Current: Codable, Equatable {
         var temperature: Double

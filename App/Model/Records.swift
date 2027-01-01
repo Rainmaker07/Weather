@@ -112,10 +112,11 @@ final class RecordStore {
     private var spot: Place?
     /// Goes up with each new spot, so that late answers for an earlier one are dropped.
     private var visit = 0
-    private var fetched: [CardKind: Date] = [:]
+    private enum Load: Hashable { case card(CardKind), certainty }
+    private var fetched: [Load: Date] = [:]
     /// Loads under way. They belong to the store, so a screen that changes doesn't cut them short,
     /// and asking twice doesn't fetch twice.
-    private var running: [CardKind: Task<Void, Never>] = [:]
+    private var running: [Load: Task<Void, Never>] = [:]
     private let usesSampleData: Bool
 
     init() { usesSampleData = false }
@@ -138,8 +139,8 @@ final class RecordStore {
         if spot.map({ !$0.isSameSpot(as: place) }) ?? true { move(to: place) }
         var jobs: [Task<Void, Never>] = []
         let lifetimes: [(kind: CardKind, hours: Double)] = [(.rain, 1.0 / 12), (.tides, 3), (.history, 3), (.monthly, 24), (.pollen, 3)]
-        for (kind, hours) in lifetimes where kinds.contains(kind) && isOld(kind, hours: hours) {
-            jobs.append(job(kind, place))
+        for (kind, hours) in lifetimes where kinds.contains(kind) && isOld(.card(kind), hours: hours) {
+            jobs.append(job(.card(kind), place))
         }
         for job in jobs { await job.value }
     }
@@ -158,52 +159,44 @@ final class RecordStore {
         radar = .loading
         pollenForecast = .loading
         certainty = .loading
-        certaintyFetched = nil
     }
-
-    private var certaintyFetched: Date?
 
     /// For the ten days screen, which has no card of its own to ask for it.
     func loadCertainty(for place: Place) async {
         guard !usesSampleData else { return }
         if spot.map({ !$0.isSameSpot(as: place) }) ?? true { move(to: place) }
-        if let time = certaintyFetched, -time.timeIntervalSinceNow < 3 * 3600 { return }
-        let started = visit
-        let result: Fetched<[DayCertainty]>
-        do { result = .ready(try await DayCertainty.load(for: place)) } catch { result = .failed }
-        guard visit == started else { return }
-        if result != .failed { certaintyFetched = .now } else if certainty.value != nil { return }
-        certainty = result
+        if isOld(.certainty, hours: 3) { await job(.certainty, place).value }
     }
 
-    private func job(_ kind: CardKind, _ place: Place) -> Task<Void, Never> {
-        if let job = running[kind] { return job }
+    private func job(_ load: Load, _ place: Place) -> Task<Void, Never> {
+        if let job = running[load] { return job }
         let started = visit
         let job = Task {
-            switch kind {
+            switch load {
             // An old picture of the rain would mislead, so it isn't kept.
-            case .rain: await update(kind, \.radar, started, keepsOld: false) { try await BrightSky.radar(for: place) }
-            case .tides: await update(kind, \.tides, started) { try await OpenMeteo.tides(for: place) }
-            case .history: await update(kind, \.history, started) { try await OpenMeteo.history(for: place) }
-            case .monthly: await update(kind, \.climate, started) { try await Self.climate(for: place) }
-            case .pollen: await update(kind, \.pollenForecast, started) { try await PollenForecast.load(for: place) }
-            default: break
+            case .card(.rain): await update(load, \.radar, started, keepsOld: false) { try await BrightSky.radar(for: place) }
+            case .card(.tides): await update(load, \.tides, started) { try await OpenMeteo.tides(for: place) }
+            case .card(.history): await update(load, \.history, started) { try await OpenMeteo.history(for: place) }
+            case .card(.monthly): await update(load, \.climate, started) { try await Self.climate(for: place) }
+            case .card(.pollen): await update(load, \.pollenForecast, started) { try await PollenForecast.load(for: place) }
+            case .certainty: await update(load, \.certainty, started) { try await DayCertainty.load(for: place) }
+            case .card: break
             }
-            if visit == started { running[kind] = nil }
+            if visit == started { running[load] = nil }
         }
-        running[kind] = job
+        running[load] = job
         return job
     }
 
     /// `get` answers nil when there is nothing for the place.
-    private func update<Value>(_ kind: CardKind, _ path: ReferenceWritableKeyPath<RecordStore, Fetched<Value>>,
+    private func update<Value>(_ load: Load, _ path: ReferenceWritableKeyPath<RecordStore, Fetched<Value>>,
                                _ started: Int, keepsOld: Bool = true,
                                get: () async throws -> Value?) async {
         let result: Fetched<Value>
         do { result = try await get().map { .ready($0) } ?? .absent } catch { result = .failed }
         guard visit == started else { return }
         if result != .failed {
-            fetched[kind] = .now
+            fetched[load] = .now
         } else if keepsOld, self[keyPath: path].value != nil {
             return
         }
@@ -219,9 +212,9 @@ final class RecordStore {
         }
     }
 
-    private func isOld(_ kind: CardKind, hours: Double) -> Bool {
+    private func isOld(_ load: Load, hours: Double) -> Bool {
         // After midnight, "today" in the history is yesterday.
-        fetched[kind].map { -$0.timeIntervalSinceNow > hours * 3600 || !Calendar.current.isDateInToday($0) } ?? true
+        fetched[load].map { -$0.timeIntervalSinceNow > hours * 3600 || !Calendar.current.isDateInToday($0) } ?? true
     }
 
     /// Ten years of daily records is a big request, so the result is kept for each place.

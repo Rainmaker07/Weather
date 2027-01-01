@@ -40,20 +40,23 @@ struct WarningsView: View {
     }
 
     private func card(_ warning: WeatherWarning) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(warning.title).font(.system(.title2, design: .rounded, weight: .heavy))
+        let tint = Palette.warning(warning.level)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(warning.title).font(.system(.title2, design: .rounded, weight: .heavy)).foregroundStyle(tint)
             if let level = warning.level { Text("Level \(level) of 4").fontWeight(.semibold) }
             Text(times(warning)).fontWeight(.semibold)
             Text(warning.text)
             if let instruction = warning.instruction, !instruction.isEmpty { Text(instruction) }
         }
-        .foregroundStyle(Palette.ink).panel(Palette.warning(warning.level))
+        // The same look as the alert on the Today screen.
+        .panel()
+        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(tint, lineWidth: 2) }
         .accessibilityElement(children: .combine)
     }
 
     private func times(_ warning: WeatherWarning) -> String {
         var style = Date.FormatStyle.dateTime.weekday(.abbreviated).hour().minute()
-        style.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        style.timeZone = store.forecast?.timeZone ?? TimeZone(identifier: "Europe/Berlin")!
         let start = warning.onset.formatted(style)
         return warning.expires.map { "\(start) to \($0.formatted(style))" } ?? "From \(start)"
     }

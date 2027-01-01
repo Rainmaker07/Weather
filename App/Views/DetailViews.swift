@@ -65,11 +65,24 @@ enum Metric: String, CaseIterable, Identifiable {
 enum DetailRoute: Identifiable, Equatable {
     case chart(Metric)
     case day(Date)
+    /// A card in full.
+    case card(CardKind)
+
+    /// What a tap on a card opens, if anything.
+    init?(_ kind: CardKind) {
+        if let metric = Metric(kind) { self = .chart(metric); return }
+        switch kind {
+        case .hourly: self = .chart(.temperature)
+        case .airQuality, .pollen, .sun, .moon, .tides, .stargazing: self = .card(kind)
+        default: return nil
+        }
+    }
 
     var id: String {
         switch self {
         case .chart(let metric): metric.id
         case .day(let date): "\(date.timeIntervalSince1970)"
+        case .card(let kind): "card \(kind.rawValue)"
         }
     }
 }
@@ -104,6 +117,7 @@ struct DetailSheet: View {
                         switch route {
                         case .chart(let metric): MetricDetail(forecast: forecast, metric: metric)
                         case .day(let date): DayDetail(forecast: forecast, date: date)
+                        case .card(let kind): FullCard(forecast: forecast, kind: kind)
                         }
                     }
                     .padding(16)
@@ -114,6 +128,20 @@ struct DetailSheet: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .foregroundStyle(Palette.foam)
+    }
+}
+
+/// A card with everything it has, whatever its size on the Today screen.
+private struct FullCard: View {
+    @Environment(CardStore.self) private var layout
+    var forecast: Forecast
+    var kind: CardKind
+
+    var body: some View {
+        var card = layout.cards.first { $0.kind == kind } ?? CardSettings(kind)
+        card.compact = false
+        card.tile = false
+        return CardView(card: card, forecast: forecast).navigationTitle(kind.title)
     }
 }
 
@@ -130,7 +158,9 @@ struct DragChart: View {
 
     var body: some View {
         let points = points
-        let chosen = picked.flatMap { date in points.last { $0.time <= date } } ?? points.first
+        // Until a finger is on it: now, or the start of another day.
+        let current = points.last { $0.time <= .now && $0.time > .now.addingTimeInterval(-3600) }
+        let chosen = picked.flatMap { date in points.last { $0.time <= date } } ?? current ?? points.first
         VStack(alignment: .leading, spacing: 8) {
             if let chosen {
                 Text(metric.text(chosen.value)).font(.system(size: 44, weight: .heavy, design: .rounded))

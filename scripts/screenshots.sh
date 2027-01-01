@@ -14,6 +14,7 @@ for tab in today radar days warnings settings; do shot "$1" "$tab" --tab "$tab";
 for page in sources compare notifications widgets places cards; do shot "$1" "page-$page" --tab settings --page "$page"; done
 shot "$1" detail-day --detail day
 shot "$1" detail-chart --detail chart
+shot "$1" detail-pollen --detail pollen
 shot "$1" app-icons --tab settings --app-icons
 shot "$1" backgrounds --tab settings --backgrounds
 shot "$1" bg-plain -background plain

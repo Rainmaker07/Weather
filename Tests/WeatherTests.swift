@@ -275,6 +275,27 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(short.hours.first?.start, t0)
     }
 
+    @MainActor
+    func testCardsMovePastHiddenOnes() {
+        let store = CardStore(sample: [CardKind.temperature, .tides, .wind, .uv].map { CardSettings($0) })
+        let shown: [CardKind] = [.temperature, .wind, .uv]
+        store.move(.wind, by: -1, among: shown)
+        XCTAssertEqual(store.cards.map(\.kind), [.wind, .temperature, .tides, .uv])
+        store.move(.wind, by: 1, among: [.wind, .temperature, .uv])
+        XCTAssertEqual(store.cards.map(\.kind), [.temperature, .wind, .tides, .uv])
+        store.move(.uv, by: 1, among: [.temperature, .wind, .uv])
+        XCTAssertEqual(store.cards.count, 4)
+    }
+
+    func testDwdPollenDecidesTheLevels() {
+        let dwd = PollenForecast(region: "", rows: [.init(plant: "Hazel", days: [1, nil, nil]),
+                                                    .init(plant: "Alder", days: [2.5, nil, nil]),
+                                                    .init(plant: "Grass", days: [0, 3, 3])])
+        XCTAssertEqual(dwd.today(.tree), .high)
+        XCTAssertEqual(dwd.today(.grass), .minimal)
+        XCTAssertNil(dwd.today(.weed))
+    }
+
     func testActiveWarnings() {
         let over = WeatherWarning(id: "a", title: "", text: "", onset: t0, expires: t0.addingTimeInterval(60))
         let open = WeatherWarning(id: "b", title: "", text: "", onset: t0)
@@ -490,7 +511,7 @@ final class WeatherTests: XCTestCase {
         func summary(_ rates: [Double]) -> String {
             Radar.summary(rates.enumerated().map { .init(minutes: Double($0.offset * 5), rate: $0.element) })
         }
-        XCTAssertEqual(summary([0, 0, 0]), "Clear for the hour.")
+        XCTAssertEqual(summary([0, 0, 0]), "Dry for the hour.")
         XCTAssertEqual(summary([0, 0, 1]), "Rain starting in 10 min.")
         XCTAssertEqual(summary([1, 0, 0]), "Rain stopping in 5 min.")
         XCTAssertEqual(summary([1, 1]), "Rain for the whole hour.")

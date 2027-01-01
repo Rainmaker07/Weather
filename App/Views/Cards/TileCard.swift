@@ -166,7 +166,7 @@ struct TileCard: View {
 
     @ViewBuilder
     private var pollen: some View {
-        let rows = forecast.pollenLevels
+        let rows = forecast.pollenLevels(records.pollenForecast.value)
         if let highest = rows.map(\.level).max() {
             big(highest.name)
             VStack(spacing: 6) {

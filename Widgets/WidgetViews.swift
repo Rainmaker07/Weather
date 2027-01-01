@@ -6,13 +6,24 @@ struct WidgetContent {
     var forecast: Forecast?
     var date: Date
 
+    /// False until the app has been opened once.
+    var isSetUp = true
+
     var day: Forecast.Day? { forecast?.upcomingDays(from: date).first }
+
+    /// Said when the figures are over an hour old.
+    var age: String? {
+        guard let forecast, date.timeIntervalSince(forecast.fetchedAt) > 3600 else { return nil }
+        return "Updated \(forecast.clock(forecast.fetchedAt))"
+    }
 }
 
 /// Shown until the app has been opened once, or without a connection.
 struct WidgetPlaceholder: View {
+    var content: WidgetContent
     var body: some View {
-        Text("Open Petrichor once.").font(.footnote).multilineTextAlignment(.center)
+        Text(content.isSetUp ? "No connection for \(content.place)." : "Open Petrichor once.")
+            .font(.footnote).multilineTextAlignment(.center)
     }
 }
 
@@ -31,10 +42,11 @@ struct SmallWidgetView: View {
                 if let day = content.day {
                     Text("H \(day.high.degrees)  L \(day.low.degrees)").font(.caption.weight(.semibold))
                 }
+                if let age = content.age { Text(age).font(.caption2).opacity(0.7) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         } else {
-            WidgetPlaceholder()
+            WidgetPlaceholder(content: content)
         }
     }
 }
@@ -53,6 +65,7 @@ struct MediumWidgetView: View {
                     VStack(alignment: .trailing) {
                         Text(content.place).font(.caption.weight(.semibold)).lineLimit(1)
                         if let day = content.day { Text("H \(day.high.degrees)  L \(day.low.degrees)").font(.caption) }
+                        if let age = content.age { Text(age).font(.caption2).opacity(0.7) }
                     }
                 }
                 Text(RainSummary.text(hours: forecast.hours, now: content.date, clock: forecast.clock))
@@ -69,7 +82,7 @@ struct MediumWidgetView: View {
                 }
             }
         } else {
-            WidgetPlaceholder()
+            WidgetPlaceholder(content: content)
         }
     }
 }
@@ -91,7 +104,7 @@ struct RectangularWidgetView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            WidgetPlaceholder()
+            WidgetPlaceholder(content: content)
         }
     }
 }

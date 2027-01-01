@@ -13,7 +13,8 @@ struct RadarView: View {
                 switch records.radar {
                 case .ready(let radar):
                     TimelineView(.everyMinute) { _ in
-                        Text("\(place.name): \(Radar.summary(radar.nextHour()))")
+                        let isSnow = forecast.upcomingHours(count: 2).contains { Conditions.isSnow($0.code) }
+                        Text("\(place.name): \(Radar.summary(radar.nextHour(), kind: isSnow ? "Snow" : "Rain"))")
                     }
                     RadarMapView(radar: radar, place: place, forecast: forecast, interactive: true)
                     Text("Radar: Deutscher Wetterdienst, via Bright Sky").font(.caption).foregroundStyle(Palette.muted)

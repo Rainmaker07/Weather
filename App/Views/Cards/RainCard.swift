@@ -6,16 +6,8 @@ struct RainCard: View {
     @Environment(RecordStore.self) private var records
     var forecast: Forecast
     var card: CardSettings
-    @State private var showsMap = RainCard.startsWithMap
+    @State private var showsMap = LaunchArgument.isSet("--radar-map")
     @State private var isLarge = false
-
-    private static var startsWithMap: Bool {
-        #if DEBUG
-        ProcessInfo.processInfo.arguments.contains("--radar-map")
-        #else
-        false
-        #endif
-    }
 
     var body: some View {
         FetchedContent(state: records.radar, nothing: "Radar only covers Germany and just beyond.") { radar in

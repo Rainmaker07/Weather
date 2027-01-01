@@ -19,7 +19,7 @@ struct CertaintyPanel: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                Text("The highs that most runs of the DWD ICON model agree on. The wider the range, the less sure.")
+                Text("The highs that most runs of the DWD ICON model agree on. The wider the range, the less sure. These runs only reach about a week ahead.")
                     .font(.caption).foregroundStyle(Palette.muted)
             }
         }

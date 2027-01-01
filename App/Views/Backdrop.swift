@@ -12,7 +12,7 @@ struct Backdrop: View {
     var body: some View {
         if style != .plain, let current {
             BackdropLayers(look: .init(style: style, scene: WeatherScene(code: current.code, isDay: current.isDay),
-                                       moves: allowsMotion && !reduceMotion && !savesPower && !Self.isStill))
+                                       moves: allowsMotion && !reduceMotion && !savesPower && !LaunchArgument.isStill))
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
                 .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
@@ -23,15 +23,6 @@ struct Backdrop: View {
             LinearGradient(colors: Palette.sky(current), startPoint: .top, endPoint: .bottom)
         }
     }
-
-    /// For the build's screenshots: -still YES
-    private static let isStill: Bool = {
-        #if DEBUG
-        UserDefaults.standard.bool(forKey: "still")
-        #else
-        false
-        #endif
-    }()
 }
 
 private struct BackdropLayers: UIViewRepresentable {

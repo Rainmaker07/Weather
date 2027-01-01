@@ -28,7 +28,12 @@ struct DaysView: View {
             }
             .padding(16)
         }
-        .refreshable { await Task { await store.refresh() }.value }
+        .refreshable {
+            await Task {
+                await store.refresh()
+                if let place = store.place { await records.loadCertainty(for: place) }
+            }.value
+        }
         .task(id: store.place) {
             if let place = store.place { await records.loadCertainty(for: place) }
         }

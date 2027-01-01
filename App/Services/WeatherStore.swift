@@ -55,10 +55,16 @@ final class WeatherStore {
         UserDefaults.standard.data(forKey: placesKey).flatMap { try? JSONDecoder().decode([Place].self, from: $0) } ?? []
     }
 
-    /// The current location, once it has been used, then the saved places.
+    /// The current location, once it has been used, then the saved places, then one only being looked at.
     var pages: [Place] {
         let mine = place?.isCurrentLocation == true ? place : here
-        return (mine.map { [$0] } ?? []) + places
+        return (mine.map { [$0] } ?? []) + places + (isUnsaved ? place.map { [$0] } ?? [] : [])
+    }
+
+    /// The place on screen was looked up but not kept.
+    var isUnsaved: Bool {
+        guard let place, !place.isCurrentLocation else { return false }
+        return !places.contains { $0.isSameSpot(as: place) }
     }
 
     var page: Int? {
@@ -69,7 +75,16 @@ final class WeatherStore {
     /// Goes to the page before or after, if there is one.
     func step(_ by: Int) async {
         guard let page, pages.indices.contains(page + by) else { return }
-        await select(pages[page + by])
+        let target = pages[page + by]
+        await select(target)
+        // The phone may have moved since it was last found.
+        if target.isCurrentLocation { await relocate() }
+    }
+
+    private func relocate() async {
+        guard let place, place.isCurrentLocation, let found = try? await location.currentPlace(known: place),
+              self.place == place, found != place else { return }
+        await select(found)
     }
 
     func save(_ newPlace: Place) {
@@ -78,7 +93,14 @@ final class WeatherStore {
     }
 
     func removePlaces(at offsets: IndexSet) {
-        for i in offsets.reversed() { places.remove(at: i) }
+        let wasShown = place.map { shown in !shown.isCurrentLocation && offsets.contains { places[$0].isSameSpot(as: shown) } } ?? false
+        var rest = places
+        for i in offsets.reversed() { rest.remove(at: i) }
+        places = rest
+        // Its neighbour takes its place on the screen.
+        if wasShown, let next = rest.isEmpty ? here : rest[min(offsets.first ?? 0, rest.count - 1)] {
+            Task { await select(next) }
+        }
     }
 
     func movePlaces(from offsets: IndexSet, to destination: Int) {
@@ -94,13 +116,17 @@ final class WeatherStore {
 
     init() {
         usesSampleData = false
+        // Once, the place in use from before places could be saved becomes the first saved one.
+        let isFirstRunWithPlaces = UserDefaults.standard.object(forKey: Self.placesKey) == nil
+        defer {
+            if isFirstRunWithPlaces { UserDefaults.standard.set(try? JSONEncoder().encode(places), forKey: Self.placesKey) }
+        }
         guard let data = try? Data(contentsOf: Self.savedURL),
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         place = saved.place
         here = saved.here
         forecast = saved.forecast?.broughtUpToDate()
-        // The place in use from before places could be saved.
-        if places.isEmpty, !saved.place.isCurrentLocation { places = [saved.place] }
+        if isFirstRunWithPlaces, !saved.place.isCurrentLocation { places = [saved.place] }
         // Shown until the first check, and without a connection.
         let known = WarningsState.loaded(saved.warnings ?? [])
         if known.hasActive(at: .now) { warnings = known }
@@ -183,8 +209,11 @@ final class WeatherStore {
                               : Sources.fetch(chosen.extra, for: place, timeZone: base.timeZone))
             forecastResult = base.applying(chosen, data)
         }
-        // An empty screen doesn't wait for the air quality and the warnings.
-        if forecast == nil, let forecastResult, place == self.place, chosen == choices { forecast = forecastResult }
+        // The forecast doesn't wait for the air quality and the warnings.
+        if var early = forecastResult, place == self.place, chosen == choices, !Task.isCancelled {
+            early.keepAir(from: forecast)
+            forecast = early
+        }
         let air = try? await newAir
         let warningsResult = (try? await newWarnings) ?? .failed
 
@@ -219,7 +248,7 @@ final class WeatherStore {
     /// Leaves the latest for the widgets and the background checks.
     private func share() {
         guard !usesSampleData, let place else { return }
-        let snapshot = Snapshot(place: place, forecast: forecast.map { Snapshot.trimmed($0) }, choices: choices, places: places)
+        let snapshot = Snapshot(place: place, forecast: forecast.map { Snapshot.trimmed($0) }, choices: choices, places: places, here: here)
         Self.disk.async {
             snapshot.save()
             WidgetCenter.shared.reloadAllTimelines()

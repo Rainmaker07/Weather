@@ -11,27 +11,32 @@ struct PlaceSearchView: View {
     var body: some View {
         NavigationStack {
             List {
-                if text.trimmingCharacters(in: .whitespaces).count < 2 {
-                    Button("Use my location", systemImage: "location") {
-                        dismiss()
-                        Task { await store.useCurrentLocation() }
-                    }
-                    if !store.places.isEmpty {
-                        Section {
-                            ForEach(store.places, id: \.self) { row($0) }
-                                .onDelete { store.removePlaces(at: $0) }
-                                .onMove { store.movePlaces(from: $0, to: $1) }
-                        } header: {
-                            Text("Saved places")
-                        } footer: {
-                            Text("Swipe sideways at the top of Today to go from one to the next. Swipe a place here to remove it.")
+                Group {
+                    if text.trimmingCharacters(in: .whitespaces).count < 2 {
+                        Button("Use my location", systemImage: "location") {
+                            dismiss()
+                            Task { await store.useCurrentLocation() }
                         }
+                        if !store.places.isEmpty {
+                            Section {
+                                ForEach(store.places, id: \.self) { row($0) }
+                                    .onDelete { store.removePlaces(at: $0) }
+                                    .onMove { store.movePlaces(from: $0, to: $1) }
+                            } header: {
+                                Text("Saved places")
+                            } footer: {
+                                Text("Swipe sideways at the top of Today to go from one to the next. Swipe a place here to remove it.")
+                            }
+                        }
+                    } else {
+                        ForEach(results, id: \.self) { row($0) }
+                        if let message { Text(message).foregroundStyle(Palette.muted) }
                     }
-                } else {
-                    ForEach(results, id: \.self) { row($0) }
-                    if let message { Text(message).foregroundStyle(.secondary) }
                 }
+                .listRowBackground(Palette.deep)
             }
+            .scrollContentBackground(.hidden)
+            .background(Palette.ink.ignoresSafeArea())
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Town or postcode")
             .navigationTitle("Places").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -40,18 +45,19 @@ struct PlaceSearchView: View {
             }
             .task(id: text) { await search() }
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(Palette.foam)
     }
 
     private func row(_ place: Place) -> some View {
         Button {
             dismiss()
-            store.save(place)
+            // Only the first is kept unasked; the others have a Save button on the Today screen.
+            if store.pages.isEmpty { store.save(place) }
             Task { await store.select(place) }
         } label: {
             VStack(alignment: .leading) {
                 Text(place.name).font(.headline)
-                Text(place.detail).font(.subheadline).foregroundStyle(.secondary)
+                Text(place.detail).font(.subheadline).foregroundStyle(Palette.muted)
             }
         }
     }

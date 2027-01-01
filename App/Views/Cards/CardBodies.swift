@@ -10,6 +10,7 @@ struct Headline: View {
         if compact {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(value).font(.system(.title2, design: .rounded, weight: .heavy))
+                    .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
                 Text(note).font(.subheadline)
                 Spacer(minLength: 0)
             }

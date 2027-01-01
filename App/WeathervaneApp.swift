@@ -12,26 +12,11 @@ struct WeathervaneApp: App {
     init() {
         #if DEBUG
         // Used by the build to take screenshots: --sample --tab warnings --cards chart:wind,uv
-        let arguments = ProcessInfo.processInfo.arguments
-        if arguments.contains("--sample") {
+        if LaunchArgument.isSet("--sample") {
             _store = State(initialValue: WeatherStore(sample: .hamburg()))
             _records = State(initialValue: RecordStore(sample: .hamburg()))
-            let name = arguments.firstIndex(of: "--tab").map { arguments[$0 + 1] } ?? "today"
-            _tab = State(initialValue: RootView.Tab(rawValue: name) ?? .today)
-            var cards = CardStore.standard
-            if let i = arguments.firstIndex(of: "--cards") {
-                let parts = arguments[i + 1].split(separator: ":")
-                cards = parts[1].split(separator: ",").compactMap { CardKind(rawValue: String($0)) }.map {
-                    var card = CardSettings($0)
-                    card.style = CardStyle(rawValue: String(parts[0])) ?? .details
-                    card.compact = parts[0] == "compact"
-                    card.tile = parts[0] == "tile"
-                    card.temperature = .both
-                    card.alwaysShow = true
-                    return card
-                }
-            }
-            _layout = State(initialValue: CardStore(sample: cards))
+            _tab = State(initialValue: LaunchArgument.value("--tab").flatMap(RootView.Tab.init(rawValue:)) ?? .today)
+            _layout = State(initialValue: CardStore(sample: LaunchArgument.cards ?? CardStore.standard))
             return
         }
         #endif

@@ -119,6 +119,7 @@ struct SourcesView: View {
 }
 
 struct NotificationsView: View {
+    @Environment(WeatherStore.self) private var store
     @Bindable private var notifier = Notifier.shared
     @State private var server = Notifier.shared.settings.server
     @State private var key = Notifier.shared.settings.key
@@ -136,21 +137,22 @@ struct NotificationsView: View {
                             Text("Severe (3 and 4)").tag(3)
                         }
                     }
+                    Picker("For", selection: $notifier.settings.place) {
+                        Text(store.here != nil ? "My location" : store.places.first?.name ?? "The place on screen")
+                            .tag(Place?.none)
+                        ForEach(store.places, id: \.self) { Text($0.name).tag(Place?.some($0)) }
+                    }
                     if notifier.isDenied {
                         Link("Allow notifications in iPhone Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
                     }
                 } footer: {
-                    Text("For the place you last looked at. Without a push server the phone checks only when iOS lets it, which can be hours apart.")
+                    Text("Looking at other places doesn’t change this. Without a push server the phone checks only when iOS lets it, which can be hours apart.")
                 }
                 Section {
                     TextField("https://…", text: $server)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                     SecureField("Key", text: $key)
-                    Button("Connect") {
-                        notifier.settings.server = server
-                        notifier.settings.key = key
-                        Task { await notifier.apply() }
-                    }
+                    Button("Connect") { Task { await notifier.connect(server: server, key: key) } }
                     status
                 } header: {
                     Text("Push server (optional)")
@@ -166,6 +168,7 @@ struct NotificationsView: View {
         .onChange(of: notifier.settings.rain) { Task { await notifier.apply() } }
         .onChange(of: notifier.settings.warnings) { Task { await notifier.apply() } }
         .onChange(of: notifier.settings.level) { Task { await notifier.register() } }
+        .onChange(of: notifier.settings.place) { Task { await notifier.register() } }
     }
 
     @ViewBuilder
@@ -174,6 +177,7 @@ struct NotificationsView: View {
         case .none: EmptyView()
         case .connecting: Text("Connecting…")
         case .connected: Label("Connected", systemImage: "checkmark.circle")
+        case .ready: Label("Connected. Turn a notification on to use it.", systemImage: "checkmark.circle")
         case .failed(let why): Label(why, systemImage: "exclamationmark.circle")
         }
     }

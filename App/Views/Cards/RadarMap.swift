@@ -34,6 +34,7 @@ struct RadarMapView: View {
                     .font(.footnote.monospacedDigit())
             }
             .padding(.horizontal, 4)
+            legend
         }
         .task(id: Shown(place: place, start: radar.frames.first?.date)) {
             let data = radar, spot = place
@@ -49,6 +50,25 @@ struct RadarMapView: View {
                 if isPlaying { index = (index + 1) % max(radar.frames.count, 1) }
             }
         }
+    }
+}
+
+extension RadarMapView {
+    /// What the colours mean, and whether the picture on show was measured or is a forecast.
+    private var legend: some View {
+        HStack(spacing: 10) {
+            ForEach([("Light", 0.3), ("Moderate", 3), ("Heavy", 15)], id: \.0) { name, rate in
+                HStack(spacing: 4) {
+                    Circle().fill(RadarPicture.swatch(rate)).frame(width: 9, height: 9)
+                    Text(name)
+                }
+            }
+            Spacer(minLength: 0)
+            if radar.frames.indices.contains(index) {
+                Text(radar.frames[index].date <= .now ? "Measured" : "Forecast").fontWeight(.bold)
+            }
+        }
+        .font(.caption).foregroundStyle(Palette.muted).padding(.horizontal, 4)
     }
 }
 
@@ -94,6 +114,11 @@ enum RadarPicture {
         }
     }
 
+    static func swatch(_ rate: Double) -> Color {
+        guard let (red, green, blue) = color(rate) else { return .clear }
+        return Color(red: Double(red) / 255, green: Double(green) / 255, blue: Double(blue) / 255)
+    }
+
     /// The colour of each radar value as red, green, blue and alpha bytes. The last stands for all above it.
     private static let colors: [UInt32] = (0...210).map { value in
         guard let color = color(Double(value) * 0.12) else { return 0 }
@@ -133,8 +158,13 @@ private final class RadarRenderer: MKOverlayRenderer {
     }
 
     override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
-        guard let image else { return }
         let area = rect(for: overlay.boundingMapRect)
+        // The edge of the picture, so that it doesn't look like the end of the rain.
+        context.setStrokeColor(UIColor.white.withAlphaComponent(0.6).cgColor)
+        context.setLineWidth(2 / zoomScale)
+        context.setLineDash(phase: 0, lengths: [6 / zoomScale, 5 / zoomScale])
+        context.stroke(area)
+        guard let image else { return }
         // Core Graphics draws images upside down in this context.
         context.translateBy(x: area.minX, y: area.maxY)
         context.scaleBy(x: 1, y: -1)
@@ -185,6 +215,10 @@ private struct RadarMap: UIViewRepresentable {
             map.setRegion(MKCoordinateRegion(center: centre, latitudinalMeters: 120_000, longitudinalMeters: 120_000),
                           animated: false)
             map.addOverlay(RadarOverlay(area: RadarPicture.area(around: place)), level: .aboveRoads)
+            // Not far beyond the picture: there is nothing to see out there.
+            map.cameraZoomRange = MKMapView.CameraZoomRange(maxCenterCoordinateDistance: 450_000)
+            map.cameraBoundary = MKMapView.CameraBoundary(coordinateRegion:
+                MKCoordinateRegion(center: centre, latitudinalMeters: 150_000, longitudinalMeters: 150_000))
             let pin = MKPointAnnotation()
             pin.coordinate = centre
             map.addAnnotation(pin)

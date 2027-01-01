@@ -144,9 +144,14 @@ enum LineColor: String, Codable, CaseIterable, Identifiable {
 }
 
 extension Forecast {
-    /// The kinds of pollen there is a figure for.
-    var pollenLevels: [(kind: PollenKind, level: PollenLevel)] {
-        PollenKind.allCases.compactMap { kind in
+    /// The kinds of pollen there is a figure for. DWD's forecast for today, where there is one,
+    /// so that the card and its table never disagree.
+    func pollenLevels(_ dwd: PollenForecast? = nil) -> [(kind: PollenKind, level: PollenLevel)] {
+        if let dwd {
+            let found = PollenKind.allCases.compactMap { kind in dwd.today(kind).map { (kind: kind, level: $0) } }
+            if !found.isEmpty { return found }
+        }
+        return PollenKind.allCases.compactMap { kind in
             pollen?.amount(kind).map { (kind, PollenLevel(grains: $0, kind: kind)) }
         }
     }

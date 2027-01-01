@@ -19,11 +19,11 @@ export default {
     const { lat, lon, place, rain, warnings, level } = body;
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return new Response("Bad request", { status: 400 });
     const old = JSON.parse((await env.DEVICES.get(key)) ?? "{}");
-    const moved = old.lat !== lat || old.lon !== lon;
     const device = {
       token: body.token, lat, lon, place: String(place ?? "").slice(0, 60),
       rain: !!rain, warnings: !!warnings, level: Number(level) || 1,
-      memory: moved ? { warned: [] } : old.memory ?? { warned: [] },
+      // Kept when the place changes: warnings carry their own identity, and a few steps mustn't repeat them.
+      memory: old.memory ?? { warned: [] },
     };
     // The free plan counts writes, so an unchanged registration isn't written again.
     if (JSON.stringify(device) !== JSON.stringify(old)) await env.DEVICES.put(key, JSON.stringify(device));

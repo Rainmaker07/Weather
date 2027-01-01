@@ -55,7 +55,11 @@ struct Provider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: WeatherIntent, in context: Context) async -> WeatherEntry {
         let found = await load(configuration)
-        return WeatherEntry(date: .now, content: WidgetContent(place: found.name, forecast: found.forecast, date: .now))
+        return WeatherEntry(date: .now, content: content(found, found.forecast, .now))
+    }
+
+    private func content(_ found: Found, _ forecast: Forecast?, _ date: Date) -> WidgetContent {
+        WidgetContent(place: found.name ?? "Petrichor", forecast: forecast, date: date, isSetUp: found.name != nil)
     }
 
     func timeline(for configuration: WeatherIntent, in context: Context) async -> Timeline<WeatherEntry> {
@@ -65,25 +69,33 @@ struct Provider: AppIntentTimelineProvider {
         let hour = Calendar.current.dateInterval(of: .hour, for: now)?.start ?? now
         let dates = [now] + (1...5).map { hour.addingTimeInterval(Double($0) * 3600) }
         let entries = dates.map { date in
-            WeatherEntry(date: date, content: WidgetContent(place: found.name,
-                                                            forecast: found.forecast?.broughtUpToDate(at: date), date: date))
+            WeatherEntry(date: date, content: content(found, found.forecast?.broughtUpToDate(at: date), date))
         }
         return Timeline(entries: entries, policy: .after(now.addingTimeInterval(found.forecast == nil ? 900 : 1800)))
     }
 
-    /// What the app saved if that is fresh enough, else a new forecast.
-    private func load(_ configuration: WeatherIntent) async -> (name: String, forecast: Forecast?) {
+    /// The name is nil until the app has saved a place.
+    private typealias Found = (name: String?, forecast: Forecast?)
+
+    /// What is already there if that is fresh enough, else a new forecast.
+    private func load(_ configuration: WeatherIntent) async -> Found {
         let saved = Snapshot.load()
         let chosen = configuration.place.flatMap { entity in
             saved?.places.first { "\($0.queryLatitude),\($0.queryLongitude)" == entity.id }
         }
-        guard let place = chosen ?? saved?.place else { return ("Petrichor", nil) }
-        let own = saved.flatMap { $0.place.isSameSpot(as: place) ? $0.forecast : nil }
+        guard let place = chosen ?? saved?.place else { return (nil, nil) }
+        // Each place's last answer is kept, for when there is no connection.
+        let key = "widget \(place.queryLatitude),\(place.queryLongitude)"
+        let kept = SharedStore.read(key).flatMap { try? JSONDecoder().decode(Forecast.self, from: $0) }
+        let app = saved.flatMap { $0.place.isSameSpot(as: place) ? $0.forecast : nil }
+        let own = [app, kept].compactMap { $0 }.max { $0.fetchedAt < $1.fetchedAt }
         if let own, Date.now.timeIntervalSince(own.fetchedAt) < 1800 { return (place.name, own) }
         guard let base = try? await OpenMeteo.forecast(for: place) else { return (place.name, own) }
         let choices = saved?.choices ?? SourceChoices()
         let data = await Sources.fetch(choices.extra, for: place, timeZone: base.timeZone)
-        return (place.name, base.applying(choices, data))
+        let fresh = base.applying(choices, data)
+        if let encoded = try? JSONEncoder().encode(Snapshot.trimmed(fresh)) { SharedStore.write(encoded, key) }
+        return (place.name, fresh)
     }
 }
 

@@ -34,7 +34,7 @@ enum Palette {
     /// Blue when freezing, through green and yellow to red when hot.
     static func warmth(_ celsius: Double) -> Color {
         let hue = 0.6 * (1 - min(max((celsius + 5) / 37, 0), 1))
-        return Color(hue: hue, saturation: 0.6, brightness: 0.98)
+        return Color(hue: hue, saturation: 0.45, brightness: 0.9)
     }
 
     static func warning(_ level: Int?) -> Color {

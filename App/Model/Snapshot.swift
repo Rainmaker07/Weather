@@ -6,6 +6,8 @@ struct Snapshot: Codable {
     var forecast: Forecast?
     var choices: SourceChoices
     var places: [Place]
+    /// Where the phone was last found.
+    var here: Place?
 
     static let key = "snapshot"
 

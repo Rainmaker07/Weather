@@ -133,6 +133,10 @@ enum Sky {
 
     /// The day that starts at `midnight`.
     static func sunDay(from midnight: Date, lat: Double, lon: Double) -> SunDay {
+        Memo.value("sun \(midnight.timeIntervalSince1970) \(lat) \(lon)") { workOutSunDay(from: midnight, lat: lat, lon: lon) }
+    }
+
+    private static func workOutSunDay(from midnight: Date, lat: Double, lon: Double) -> SunDay {
         func height(_ date: Date) -> Double { sunAltitude(date, lat: lat, lon: lon) }
         // Every event is looked up in the same samples, ten minutes apart.
         let times = (0...144).map { midnight.addingTimeInterval(Double($0) * 600) }
@@ -164,6 +168,10 @@ enum Sky {
 
     /// The next moonrise and moonset.
     static func moonTimes(after date: Date, lat: Double, lon: Double) -> (rise: Date?, set: Date?) {
+        Memo.value("moon \(Int(date.timeIntervalSince1970 / 60)) \(lat) \(lon)") { workOutMoonTimes(after: date, lat: lat, lon: lon) }
+    }
+
+    private static func workOutMoonTimes(after date: Date, lat: Double, lon: Double) -> (rise: Date?, set: Date?) {
         let events = crossings(of: horizon, from: date, to: date.addingTimeInterval(48 * 3600)) {
             moonAltitude($0, lat: lat, lon: lon)
         }
@@ -193,6 +201,10 @@ enum Sky {
 
     /// The next time the phase angle reaches `target`.
     static func nextPhase(_ target: Double, after date: Date) -> Date {
+        Memo.value("phase \(target) \(Int(date.timeIntervalSince1970 / 3600))") { workOutPhase(target, after: date) }
+    }
+
+    private static func workOutPhase(_ target: Double, after date: Date) -> Date {
         let perSecond = 12.190749 / 86400  // Degrees, on average.
         // A first guess from the average speed, then corrected by how far off it is.
         var found = date.addingTimeInterval(wrap(target - phaseAngle(date)) / perSecond)

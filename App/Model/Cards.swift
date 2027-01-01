@@ -263,9 +263,14 @@ final class CardStore {
 
     func remove(_ kind: CardKind) { cards.removeAll { $0.kind == kind } }
 
-    func move(_ kind: CardKind, by step: Int) {
-        guard let i = cards.firstIndex(where: { $0.kind == kind }), cards.indices.contains(i + step) else { return }
-        cards.swapAt(i, i + step)
+    /// Past the next card that is on the screen; hidden ones don't count.
+    func move(_ kind: CardKind, by step: Int, among shown: [CardKind]) {
+        guard let from = shown.firstIndex(of: kind), shown.indices.contains(from + step),
+              let i = cards.firstIndex(where: { $0.kind == kind }),
+              let j = cards.firstIndex(where: { $0.kind == shown[from + step] }) else { return }
+        var moved = cards
+        moved.insert(moved.remove(at: i), at: j)
+        cards = moved
     }
 
     var hidden: [CardKind] { CardKind.allCases.filter { kind in !cards.contains { $0.kind == kind } } }

@@ -65,7 +65,13 @@ extension Forecast {
     /// `offset` 1 is tomorrow.
     func sunDay(at place: Place, now: Date, offset: Int = 0) -> Sky.SunDay {
         let day = calendar.date(byAdding: .day, value: offset, to: now) ?? now
-        return Sky.sunDay(from: calendar.startOfDay(for: day), lat: place.latitude, lon: place.longitude)
+        var result = Sky.sunDay(from: calendar.startOfDay(for: day), lat: place.latitude, lon: place.longitude)
+        // The forecast's own times where it has them, so that every card says the same.
+        if let listed = days.first(where: { calendar.isDate($0.date, inSameDayAs: day) }) {
+            result.sunrise = listed.sunrise ?? result.sunrise
+            result.sunset = listed.sunset ?? result.sunset
+        }
+        return result
     }
 
     func nextSunEvent(at place: Place, today: Sky.SunDay, now: Date) -> (name: String, date: Date?) {
@@ -252,6 +258,7 @@ struct PhotographyCard: View {
             Text(name)
             Spacer(minLength: 8)
             Text(forecast.span(window.time)).font(.system(.body, design: .rounded, weight: .bold))
+                .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
         }
         .accessibilityElement(children: .combine)
     }
@@ -287,6 +294,12 @@ struct StargazingCard: View {
 extension Forecast {
     /// The best hour of the coming night (from noon today to noon tomorrow, or what is left of it).
     func tonight(at place: Place, now: Date = .now) -> (score: Double, time: Date)? {
+        let key = "night \(fetchedAt.timeIntervalSince1970) \(Int(now.timeIntervalSince1970 / 600)) \(place.latitude) \(place.longitude)"
+        let best = Memo.value(key) { bestOfNight(at: place, now: now).map { [$0.score, $0.time.timeIntervalSince1970] } }
+        return best.map { ($0[0], Date(timeIntervalSince1970: $0[1])) }
+    }
+
+    private func bestOfNight(at place: Place, now: Date) -> (score: Double, time: Date)? {
         let midnight = calendar.startOfDay(for: now)
         // Before 5 in the morning, "tonight" is still the night that is under way.
         let early = calendar.component(.hour, from: now) < 5

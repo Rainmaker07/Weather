@@ -30,7 +30,7 @@ struct PollenCard: View {
     var compact: Bool
 
     var body: some View {
-        let rows = forecast.pollenLevels
+        let rows = forecast.pollenLevels(records.pollenForecast.value)
         if let highest = rows.map(\.level).max() {
             VStack(alignment: .leading, spacing: compact ? 6 : 10) {
                 if compact { Text(highest.name).font(.system(.title2, design: .rounded, weight: .heavy)) }
@@ -54,7 +54,7 @@ struct PollenCard: View {
                     .accessibilityLabel("\(row.kind.name) pollen, \(row.level.name)")
                 }
             }
-        } else if compact || records.pollenForecast.value == nil {
+        } else {
             Text("No pollen data for this place.").foregroundStyle(Palette.muted)
         }
         if !compact, let found = records.pollenForecast.value { threeDays(found) }

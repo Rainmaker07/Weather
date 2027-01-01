@@ -21,9 +21,13 @@ struct ActivitiesCard: View {
 
     /// `clocks` holds the clock hour of each hour.
     private func row(_ choice: ActivityChoice, _ hours: [Forecast.Hour], _ clocks: [Int]) -> some View {
-        let scores = zip(hours, clocks).map { hour, clock in
-            ActivityRules.score(choice, hour: hour, localHour: clock,
-                                airQuality: forecast.airQualityIndex, lat: place.latitude, lon: place.longitude)
+        let key = "activity \(forecast.fetchedAt.timeIntervalSince1970) \(hours.first?.start.timeIntervalSince1970 ?? 0) "
+            + "\(forecast.airQualityIndex ?? -1) \(place.latitude) \(place.longitude) \(choice)"
+        let scores = Memo.value(key) {
+            zip(hours, clocks).map { hour, clock in
+                ActivityRules.score(choice, hour: hour, localHour: clock,
+                                    airQuality: forecast.airQualityIndex, lat: place.latitude, lon: place.longitude)
+            }
         }
         let best = ActivityRules.best(scores).map { range -> String in
             // To the end of the last good hour, so that a single hour reads "13–14".

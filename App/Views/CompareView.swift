@@ -77,7 +77,11 @@ struct CompareView: View {
         .chartXAxis {
             AxisMarks(values: .stride(by: .hour, count: 12)) { value in
                 AxisGridLine()
-                if let date = value.as(Date.self) { AxisValueLabel { Text(forecast.clock(date)) } }
+                if let date = value.as(Date.self) {
+                    // Midnight is labelled with the day, so that today and tomorrow can be told apart.
+                    let isMidnight = forecast.calendar.component(.hour, from: date) == 0
+                    AxisValueLabel { Text(isMidnight ? forecast.weekday(date) : forecast.clock(date)) }
+                }
             }
         }
         .chartYScale(domain: .automatic(includesZero: shown != .temperature))

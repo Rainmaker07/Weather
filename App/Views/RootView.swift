@@ -30,8 +30,10 @@ struct RootView: View {
         }
         .foregroundStyle(Palette.foam)
         .sheet(isPresented: $isSearching) { PlaceSearchView() }
-        // The push server watches the place that is on the screen.
-        .onChange(of: store.place) { _, place in Task { await Notifier.shared.register(place) } }
+        // Notifications need to know the places.
+        .onChange(of: Notifier.Watchable(here: store.here, places: store.places, shown: store.place), initial: true) { _, known in
+            Task { await Notifier.shared.watch(known) }
+        }
         // On coming to the front, then every few minutes while the app stays open. Sooner after a failure.
         .task(id: phase) {
             while phase == .active, !Task.isCancelled {

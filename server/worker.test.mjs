@@ -30,6 +30,10 @@ test("registers only with the key", async () => {
   assert.equal((await ask("/register", "wrong", body)).status, 401);
   assert.equal((await ask("/register", "secret", body)).status, 200);
   assert.equal(stored.size, 1);
+  const name = `device:${body.token}`;
+  stored.set(name, JSON.stringify({ ...JSON.parse(stored.get(name)), memory: { warned: ["s"] } }));
+  assert.equal((await ask("/register", "secret", { ...body, lat: 53.56 })).status, 200);
+  assert.deepEqual(JSON.parse(stored.get(name)).memory.warned, ["s"], "moving a little repeats nothing");
   assert.equal((await ask("/unregister", "secret", body)).status, 200);
   assert.equal(stored.size, 0);
 });

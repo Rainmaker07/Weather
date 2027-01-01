@@ -5,26 +5,21 @@ struct TodayView: View {
     @Environment(CardStore.self) private var layout
     @Environment(RecordStore.self) private var records
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The side the next place comes in from.
+    @State private var slide = Edge.trailing
     @Binding var isSearching: Bool
     var openWarnings: () -> Void = {}
     @AppStorage(BackdropStyle.key) private var background = BackdropStyle.sky
     @AppStorage("hoursOnTop") private var hoursOnTop = true
     @State private var editing: CardKind?
     @State private var isArranging = false
-    @State private var detail = TodayView.startingDetail
-
-    /// Opened straight away for the build's screenshots.
-    private static var startingDetail: DetailRoute? {
-        switch LaunchArgument.value("--detail") {
-        case "day": .day(Calendar.current.startOfDay(for: .now.addingTimeInterval(86400)))
-        case "chart": .chart(.temperature)
-        default: nil
-        }
-    }
+    @State private var detail = LaunchArgument.detail
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            // Cards below the screen are only built when they are scrolled to.
+            LazyVStack(spacing: 12) {
                 if let forecast = store.forecast {
                     content(forecast)
                 } else {
@@ -32,10 +27,14 @@ struct TodayView: View {
                     NoForecastView()
                 }
             }
+            .id(store.page ?? -1)
+            .transition(reduceMotion ? .opacity : .asymmetric(
+                insertion: .move(edge: slide), removal: .move(edge: slide == .trailing ? .leading : .trailing)))
             .padding(.horizontal, 16).padding(.bottom, 24)
             .environment(\.cardColor, background == .plain || store.forecast == nil ? Palette.deep : Palette.glass)
             .environment(\.openDay, { detail = .day($0) })
         }
+        .animation(.snappy(duration: 0.3), value: store.page)
         .refreshable {
             await Task {
                 await store.refresh()
@@ -75,6 +74,13 @@ struct TodayView: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens your places")
                 Spacer()
+                if store.isUnsaved, let place = store.place {
+                    Button { store.save(place) } label: {
+                        Label("Save", systemImage: "bookmark").font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 12).frame(height: 44).background(Palette.ink, in: Capsule())
+                    }
+                    .accessibilityHint("Keeps this place to swipe to")
+                }
                 Button { isSearching = true } label: {
                     Image(systemName: "magnifyingglass").fontWeight(.bold).frame(width: 44, height: 44)
                         .background(Palette.ink, in: Circle())
@@ -90,7 +96,7 @@ struct TodayView: View {
                 .accessibilityElement()
                 .accessibilityLabel("Place \(page + 1) of \(store.pages.count)")
                 .accessibilityAdjustableAction { direction in
-                    Task { await store.step(direction == .increment ? 1 : -1) }
+                    go(direction == .increment ? 1 : -1)
                 }
             }
         }
@@ -101,8 +107,13 @@ struct TodayView: View {
         DragGesture(minimumDistance: 30).onEnded { drag in
             let width = drag.translation.width
             guard abs(width) > 60, abs(width) > 2 * abs(drag.translation.height) else { return }
-            Task { await store.step(width < 0 ? 1 : -1) }
+            go(width < 0 ? 1 : -1)
         }
+    }
+
+    private func go(_ by: Int) {
+        slide = by > 0 ? .trailing : .leading
+        Task { await store.step(by) }
     }
 
     private func cardView(_ card: CardSettings, _ forecast: Forecast) -> some View {
@@ -111,9 +122,7 @@ struct TodayView: View {
             if let i = layout.cards.firstIndex(where: { $0.kind == card.kind }) { layout.cards[i].picked = value }
         }
         .contentShape(shape)
-        .onTapGesture {
-            if let metric = Metric(card.kind) { detail = .chart(metric) }
-        }
+        .onTapGesture { detail = DetailRoute(card.kind) ?? detail }
         .contentShape(.contextMenuPreview, shape)
         .contextMenu { menu(card) }
     }
@@ -121,8 +130,9 @@ struct TodayView: View {
     @ViewBuilder
     private func menu(_ card: CardSettings) -> some View {
         Button("Change", systemImage: "slider.horizontal.3") { editing = card.kind }
-        Button("Move up", systemImage: "arrow.up") { layout.move(card.kind, by: -1) }
-        Button("Move down", systemImage: "arrow.down") { layout.move(card.kind, by: 1) }
+        let shown = layout.cards.filter(isShown).map(\.kind)
+        Button("Move up", systemImage: "arrow.up") { layout.move(card.kind, by: -1, among: shown) }
+        Button("Move down", systemImage: "arrow.down") { layout.move(card.kind, by: 1, among: shown) }
         Button("Remove", systemImage: "trash", role: .destructive) { layout.remove(card.kind) }
     }
 
@@ -154,7 +164,7 @@ struct TodayView: View {
 
     private var activeWarnings: [WeatherWarning] { store.warnings.active(at: .now) }
 
-    private var cardsOnly: Bool { LaunchArgument.isSet("--cards") }
+    private var cardsOnly: Bool { LaunchArgument.cards != nil }
 
     @ViewBuilder
     private func content(_ forecast: Forecast) -> some View {
@@ -165,6 +175,7 @@ struct TodayView: View {
             header
             if !cardsOnly { current(forecast, roomy: pinned == nil) }
         }
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .simultaneousGesture(swipe)  // Scrolling up and down must still work from here.
 
@@ -195,7 +206,7 @@ struct TodayView: View {
     }
 
     private func alerts(_ card: CardSettings) -> some View {
-        AlertsCard(card: card, warnings: activeWarnings, open: openWarnings)
+        AlertsCard(card: card, warnings: activeWarnings, zone: store.forecast?.timeZone ?? .current, open: openWarnings)
             .contextMenu { menu(card) }
     }
 
@@ -228,7 +239,7 @@ struct TodayView: View {
     @ViewBuilder
     private func current(_ forecast: Forecast, roomy: Bool) -> some View {
         let current = forecast.current
-        CurrentWeather(current: current, day: forecast.upcomingDays().first)
+        CurrentWeather(current: current, day: forecast.upcomingDays().first, size: roomy ? 104 : 84)
         // A warning needs this room, or the hours below it would not fit on the first screen.
         if !roomy {
             EmptyView()
@@ -238,21 +249,26 @@ struct TodayView: View {
                 .font(.system(size: 100)).frame(height: 120)
                 .accessibilityHidden(true)
         } else {
-            Color.clear.frame(height: 70)  // Room to see the weather itself.
+            Color.clear.frame(height: hoursOnTop ? 30 : 70)  // Room to see the weather itself.
         }
     }
 
     @ViewBuilder
     private func hero(_ forecast: Forecast) -> some View {
         let isPlain = background == .plain
+        let sentence = Text(RainSummary.text(hours: forecast.hours, now: .now, clock: forecast.clock))
         if hoursOnTop {
-            HourlyCard(forecast: forecast, card: CardSettings(.hourly))
-                .panel()
-                .contentShape(Rectangle())
-                .onTapGesture { detail = .chart(.temperature) }
+            // One panel, so that the sentence and the hours both fit on the first screen.
+            VStack(alignment: .leading, spacing: 10) {
+                sentence.font(.system(.subheadline, design: .rounded, weight: .bold))
+                HourlyCard(forecast: forecast, card: CardSettings(.hourly))
+            }
+            .panel()
+            .contentShape(Rectangle())
+            .onTapGesture { detail = .chart(.temperature) }
+        } else {
+            sentence.font(.system(.headline, design: .rounded)).foregroundStyle(isPlain ? Palette.ink : Palette.foam)
+                .panel(isPlain ? Palette.foam : nil)
         }
-        Text(RainSummary.text(hours: forecast.hours, now: .now, clock: forecast.clock))
-            .font(.system(.headline, design: .rounded)).foregroundStyle(isPlain ? Palette.ink : Palette.foam)
-            .panel(isPlain ? Palette.foam : nil)
     }
 }

@@ -78,6 +78,8 @@ extension View {
 struct CurrentWeather: View {
     var current: Forecast.Current
     var day: Forecast.Day?
+    /// Of the temperature.
+    var size: CGFloat = 104
 
     var body: some View {
         VStack(spacing: 2) {
@@ -85,7 +87,7 @@ struct CurrentWeather: View {
                 Text("°").hidden()  // Balances the other one, so that the number itself is centred.
                 Text(current.temperature.degrees)
             }
-            .font(.system(size: 104, weight: .bold, design: .rounded))
+            .font(.system(size: size, weight: .bold, design: .rounded))
             .lineLimit(1).minimumScaleFactor(0.5)
             Text("Feels \(current.feelsLike.degrees)")
                 .font(.system(.title2, design: .rounded, weight: .semibold)).opacity(0.88)

@@ -5,6 +5,8 @@ struct AlertsCard: View {
     @Environment(\.cardColor) private var cardColor
     var card: CardSettings
     var warnings: [WeatherWarning]
+    /// Times are those of the place, as on the Warnings tab.
+    var zone = TimeZone.current
     var open: () -> Void
 
     private static let red = Color(red: 0.83, green: 0.16, blue: 0.16)
@@ -79,11 +81,14 @@ struct AlertsCard: View {
     }
 
     private func moment(_ verb: String, _ date: Date, _ lead: String) -> String {
-        let time = date.formatted(date: .omitted, time: .shortened)
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.timeZone = zone
+        let time = date.formatted(style)
         let minutes = Int(date.timeIntervalSinceNow / 60)
         let left = minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
-        let day = Calendar.current.isDateInToday(date) ? "today"
-            : date.formatted(.dateTime.weekday(.wide))
+        var weekday = Date.FormatStyle.dateTime.weekday(.wide)
+        weekday.timeZone = zone
+        let day = Calendars.inZone(zone.identifier).isDateInToday(date) ? "today" : date.formatted(weekday)
         return "\(verb) at \(time) \(day) (\(lead)\(left))."
     }
 }

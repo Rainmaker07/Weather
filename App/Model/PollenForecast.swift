@@ -11,6 +11,22 @@ struct PollenForecast: Equatable {
     var region: String
     var rows: [Row]
 
+    /// The strongest plant of a group today.
+    func today(_ kind: PollenKind) -> PollenLevel? {
+        let plants = switch kind {
+        case .tree: ["Hazel", "Alder", "Ash", "Birch"]
+        case .grass: ["Grass", "Rye"]
+        case .weed: ["Mugwort", "Ragweed"]
+        }
+        guard let highest = rows.filter({ plants.contains($0.plant) }).compactMap({ $0.days.first ?? nil }).max() else { return nil }
+        switch highest {
+        case ..<0.5: return .minimal
+        case ..<1.5: return .low
+        case ..<2.5: return .medium
+        default: return .high
+        }
+    }
+
     static func name(_ index: Double?) -> String {
         guard let index else { return "–" }
         return ["None", "Very low", "Low", "Low–med", "Medium", "Med–high", "High"][min(max(Int((index * 2).rounded()), 0), 6)]

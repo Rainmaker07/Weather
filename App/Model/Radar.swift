@@ -42,7 +42,7 @@ struct Radar: Equatable {
     static func summary(_ points: [Point], kind: String = "Rain") -> String {
         guard let first = points.first else { return "No radar data for the coming hour." }
         let wet = points.map { $0.rate > 0 }
-        if !wet.contains(true) { return "Clear for the hour." }
+        if !wet.contains(true) { return "Dry for the hour." }
         if first.rate > 0 {
             guard let dry = points.first(where: { $0.rate <= 0 }) else { return "\(kind) for the whole hour." }
             return "\(kind) stopping in \(max(Int(dry.minutes.rounded()), 1)) min."
