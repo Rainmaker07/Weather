@@ -64,7 +64,10 @@ struct CompareView: View {
     }
 
     private func chart(_ forecast: Forecast) -> some View {
-        Chart {
+        // Every twelve hours from the place's midnight; the chart's own steps don't start there.
+        let start = forecast.calendar.startOfDay(for: .now)
+        let marks = (0..<4).map { start.addingTimeInterval(Double($0) * 12 * 3600) }
+        return Chart {
             ForEach(lines) { line in
                 ForEach(line.hours, id: \.time) { hour in
                     if let value = line.value(hour.values, shown) {
@@ -75,7 +78,7 @@ struct CompareView: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .stride(by: .hour, count: 12)) { value in
+            AxisMarks(values: marks) { value in
                 AxisGridLine()
                 if let date = value.as(Date.self) {
                     // Midnight is labelled with the day, so that today and tomorrow can be told apart.

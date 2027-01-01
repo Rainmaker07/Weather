@@ -255,10 +255,10 @@ struct PhotographyCard: View {
     private func row(_ window: Window, _ name: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "camera.fill").foregroundStyle(window.golden ? .orange : .blue).frame(width: 24)
-            Text(name)
+            Text(name).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 8)
             Text(forecast.span(window.time)).font(.system(.body, design: .rounded, weight: .bold))
-                .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+                .lineLimit(1).minimumScaleFactor(0.7)
         }
         .accessibilityElement(children: .combine)
     }
